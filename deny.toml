@@ -1,0 +1,56 @@
+# License, source, and dependency ban gate for Tàng thư (`D:\tangthu`).
+# Enforces AGENTS.md Invariant #3: zero GPL crates, and MPL-2.0 / OFL-1.1 strictly isolated
+# to Lipos GUI rendering/font crates inside `tangthu-app`.
+
+[graph]
+all-features = false
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/dxsl-org/lipos.git"]
+
+[licenses]
+confidence-threshold = 0.93
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "0BSD",
+    "Zlib",
+    "CC0-1.0",
+    "Unlicense",
+]
+
+[[licenses.exceptions]]
+# File-level MPL-2.0 strictly confined to GUI binary `tangthu-app` (never core crates).
+allow = ["MPL-2.0"]
+name = "lipos-raster"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+name = "lipos-text"
+
+[[licenses.exceptions]]
+# Bundled Inter & JetBrains Mono fonts for `tangthu-app`.
+allow = ["OFL-1.1"]
+name = "lipos-fonts"
+
+[[licenses.exceptions]]
+# Windows clipboard dependency of `arboard` (`lipos-winit`), permissive Boost license.
+allow = ["BSL-1.0"]
+name = "clipboard-win"
+
+[[licenses.exceptions]]
+allow = ["BSL-1.0"]
+name = "error-code"
+
+[bans]
+multiple-versions = "warn"
+# Internal workspace path deps and rev-pinned git deps (`lipos`) omit crates.io version reqs.
+wildcards = "allow"
+allow-wildcard-paths = true

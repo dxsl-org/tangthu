@@ -1,0 +1,13 @@
+[package]
+name = "tangthu-ontology"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Staged in-RAM ontology reasoning engine (CSR/PPR -> ascent -> datafrog), Meta-Ontology IDs, and ProofLattice"
+
+[dependencies]
+tangthu-types = { workspace = true }
+ascent = { workspace = true }
+datafrog = { workspace = true }
+thiserror = { workspace = true }

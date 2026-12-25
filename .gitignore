@@ -1,0 +1,12 @@
+/target/
+**/*.rs.bk
+.DS_Store
+Thumbs.db
+*.arrow
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.tangthu-dev-data/
+/.agents/
+.env
+.env.*

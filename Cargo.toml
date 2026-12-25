@@ -1,0 +1,62 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tangthu-types",
+    "crates/tangthu-ontology",
+    "crates/tangthu-store",
+    "crates/tangthu-daemon",
+    "crates/tangthu-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+authors = ["DXSL"]
+description = "Local-first data-driven ontology second brain and AI knowledge engine built in Rust and Lipos"
+repository = "https://github.com/dxsl-org/tangthu"
+
+[workspace.dependencies]
+tangthu-types = { path = "crates/tangthu-types" }
+tangthu-ontology = { path = "crates/tangthu-ontology" }
+tangthu-store = { path = "crates/tangthu-store" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde-saphyr = { version = "2", default-features = false, features = ["serialize", "deserialize"] }
+uuid = { version = "1.29", features = ["v7", "serde"] }
+sha2 = "0.10"
+thiserror = "1"
+unicode-normalization = "0.1.25"
+
+rusqlite = { version = "0.44", features = ["bundled"] }
+arrow-array = { version = "60.2", default-features = false }
+arrow-buffer = { version = "60.2", default-features = false }
+arrow-ipc = { version = "60.2", default-features = false }
+arrow-schema = { version = "60.2", default-features = false }
+memmap2 = "0.9"
+roaring = "0.11"
+notify = "8"
+ignore = "0.4"
+lopdf = { version = "0.42", default-features = false }
+pdf-extract = "0.12.1"
+fastembed = "4"
+
+ascent = "0.8.1"
+datafrog = "2.0.1"
+
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal", "fs"] }
+clap = { version = "4.6", features = ["derive"] }
+tempfile = "3"
+
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

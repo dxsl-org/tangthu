@@ -1,0 +1,32 @@
+[package]
+name = "tangthu-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Single-owner per-user background daemon, Local IPC, MCP 2025-06-18 server, and CLI for Tangthu"
+
+[[bin]]
+name = "tangthu"
+path = "src/bin/tangthu.rs"
+
+[[bin]]
+name = "tangthu-daemon"
+path = "src/main.rs"
+
+[features]
+default = []
+embeddings = ["tangthu-store/embeddings"]
+
+[dependencies]
+tangthu-types = { workspace = true }
+tangthu-ontology = { workspace = true }
+tangthu-store = { workspace = true }
+tokio = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

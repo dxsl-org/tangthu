@@ -1,0 +1,740 @@
+// Tàng thư Native Desktop Shell (Lipos) — 5 Workspaces + Ctrl+K Omni-Palette
+// Links zero WebView2 / Chromium; talks exclusively to `tangthu-daemon` over Local IPC.
+
+struct UiNoteItem {
+    id: string,
+    title: string,
+    domain: string,
+    rel_path: string,
+    backlinks: int,
+}
+
+struct UiBacklinkItem {
+    id: string,
+    title: string,
+    rel_path: string,
+}
+
+struct UiGraphEdgeItem {
+    label: string,
+    proof_text: string,
+    inferred: bool,
+}
+
+struct UiDomainItem {
+    slug: string,
+    label: string,
+    description: string,
+}
+
+struct UiConceptItem {
+    id: string,
+    slug: string,
+    domain: string,
+    label: string,
+    gloss: string,
+    not_meaning: string,
+    version: int,
+}
+
+struct UiLibraryItem {
+    id: string,
+    title: string,
+    rel_path: string,
+    chunks: int,
+    pages: int,
+}
+
+struct UiInboxItem {
+    claim_id: string,
+    summary: string,
+    domain: string,
+    actor: string,
+    source_uri: string,
+    gate_badge: string,
+    is_disputed: bool,
+}
+
+struct UiDatalogRuleItem {
+    slug: string,
+    domain: string,
+    label: string,
+    program: string,
+}
+
+struct UiAclItem {
+    actor: string,
+    read_domains: string,
+    propose_domains: string,
+    direct_write: bool,
+}
+
+struct UiSearchHit {
+    id: string,
+    kind: string,
+    title: string,
+    domain: string,
+    snippet: string,
+}
+
+component TangthuShell {
+    // Global navigation & status
+    pub property <int> active_tab: 0;
+    pub property <string> status_line: "Đang kết nối tangthu-daemon…";
+    pub property <bool> dark_mode: false;
+    pub property <bool> palette_open: false;
+    pub property <string> palette_query;
+    pub property <[UiSearchHit]> palette_hits;
+
+    // Workspace 0: Markdown Studio + [[ autocomplete + O(1) Backlinks
+    pub property <string> note_filter;
+    pub property <[UiNoteItem]> notes;
+    pub property <int> selected_note: -1;
+    pub property <string> note_title;
+    pub property <string> note_domain: "general";
+    pub property <string> note_rel_path: "moi.md";
+    pub property <string> note_tags;
+    pub property <string> note_concepts;
+    pub property <string> note_body;
+    pub property <bool> wikilink_open: false;
+    pub property <[string]> wikilink_candidates;
+    pub property <[UiBacklinkItem]> backlinks;
+    pub property <[string]> note_inferred;
+
+    // Workspace 1: Graph & ProofLattice Explorer + Stage 3 Datalog
+    pub property <string> graph_center_label: "Chưa chọn nút";
+    pub property <int> graph_redraw_tick: 0;
+    pub property <string> graph_as_of;
+    pub property <[UiGraphEdgeItem]> graph_edges;
+    pub property <string> selected_proof_detail: "Bấm vào một mệnh đề suy diễn để xem cây chứng minh ProofLattice.";
+    pub property <[string]> integrity_alerts;
+    pub property <string> datalog_program: "reach(X, Y) :- edge(X, :links_to, Y).\nreach(X, Z) :- reach(X, Y), edge(Y, :links_to, Z).";
+    pub property <string> datalog_goal: "reach(X, Y)";
+    pub property <string> datalog_output;
+    pub property <[UiDatalogRuleItem]> saved_datalog_rules;
+    pub property <string> new_rule_slug;
+    pub property <string> new_rule_domain: "general";
+    pub property <string> new_rule_label;
+
+    // Workspace 2: Concepts & Domains Dictionary
+    pub property <[UiDomainItem]> domains;
+    pub property <[UiConceptItem]> concepts;
+    pub property <string> new_domain_slug;
+    pub property <string> new_domain_label;
+    pub property <string> new_concept_slug;
+    pub property <string> new_concept_domain: "general";
+    pub property <string> new_concept_label;
+    pub property <string> new_concept_gloss;
+    pub property <string> new_concept_not_meaning;
+    pub property <string> new_concept_parent;
+    pub property <string> new_concept_disjoint;
+    pub property <string> new_concept_slots;
+    pub property <string> concept_history_text: "Chọn một Khái niệm để xem lịch sử phiên bản theo thời gian hiệu lực (bitemporal).";
+    pub property <bool> yaml_io_open: false;
+    pub property <string> yaml_io_text;
+
+    // Workspace 3: PDF / Docs Library
+    pub property <[UiLibraryItem]> library_docs;
+    pub property <int> selected_lib: -1;
+    pub property <int> lib_page_index: 0;
+    pub property <int> lib_page_count: 1;
+    pub property <string> lib_page_text: "Chọn tài liệu trong thư mục library/ để xem nội dung và chỉ mục vector.";
+
+    // Workspace 4: AI Candidate Inbox & Agent Domain ACL
+    pub property <[UiInboxItem]> inbox_items;
+    pub property <[UiAclItem]> acl_items;
+    pub property <string> edit_acl_agent: "claude-code";
+    pub property <string> edit_acl_read: "general, work";
+    pub property <string> edit_acl_propose: "work";
+    pub property <string> dispute_target_id;
+    pub property <string> dispute_domain: "general";
+    pub property <string> dispute_subject;
+    pub property <string> dispute_predicate: "gloss";
+    pub property <string> dispute_value;
+
+    // Rust callbacks wired by `src/bridge.rs`
+    callback palette_search(query: string);
+    callback palette_pick(index: int);
+    callback note_filter_changed(query: string);
+    callback note_selected(index: int);
+    callback note_new();
+    callback note_save();
+    callback note_body_edited(text: string);
+    callback wikilink_picked(slug: string);
+    callback backlink_clicked(id: string);
+    callback graph_refresh();
+    callback datalog_run();
+    callback datalog_save_rule();
+    callback datalog_pick_rule(index: int);
+    callback domain_create();
+    callback concept_selected(index: int);
+    callback concept_create();
+    callback concept_export_yaml();
+    callback concept_import_yaml();
+    callback library_select(index: int);
+    callback library_page_delta(delta: int);
+    callback library_rescan();
+    callback inbox_decide(claim_id: string, approve: bool, is_disputed: bool);
+    callback dispute_create();
+    callback acl_save();
+    callback refresh_all();
+
+    KeyArea {
+        key_pressed(event) => {
+            if (event.ctrl && (event.key == "k" || event.key == "K")) {
+                palette_open = !palette_open;
+            }
+            if (event.ctrl && (event.key == "s" || event.key == "S") && active_tab == 0) {
+                note_save();
+            }
+            if (event.ctrl && (event.key == "n" || event.key == "N") && active_tab == 0) {
+                note_new();
+            }
+            if (event.key == "Escape" && palette_open) {
+                palette_open = false;
+            }
+            return (event.ctrl && (event.key == "k" || event.key == "K" || event.key == "s" || event.key == "S" || event.key == "n" || event.key == "N")) || event.key == "Escape";
+        }
+
+        FlexColumn {
+            width: fill;
+            height: fill;
+            padding: 8px;
+            gap: 6px;
+
+            // Top Chrome Bar
+            FlexRow {
+                gap: 8px;
+                align_items: center;
+                Text { text: "Tàng thư"; font_size: 18px; font_weight: semibold; }
+                Text { text: status_line; font_size: 12px; opacity: 0.75; grow: 1; overflow: elide; }
+                Button {
+                    text: "Tìm nhanh (Ctrl+K)";
+                    clicked => { palette_open = !palette_open; }
+                }
+                Button {
+                    text: "Làm mới";
+                    clicked => { refresh_all(); }
+                }
+                Switch {
+                    checked @= dark_mode;
+                }
+                Text { text: dark_mode ? "Tối" : "Sáng"; font_size: 12px; }
+            }
+
+            // Ctrl+K Omni-Palette Overlay Bar
+            if palette_open {
+                Card {
+                    padding: 8px;
+                    Column {
+                        gap: 6px;
+                        FlexRow {
+                            gap: 6px;
+                            align_items: center;
+                            TextEdit {
+                                text @= palette_query;
+                                placeholder: "Gõ để nhảy tới Ghi chú, Khái niệm, Thực thể hoặc PDF…";
+                                grow: 1;
+                                edited(q) => { palette_search(q); }
+                                submitted(q) => { palette_search(q); }
+                            }
+                            Button { text: "Đóng"; clicked => { palette_open = false; } }
+                        }
+                        ListView {
+                            item_height: 28px;
+                            height: 140px;
+                            selected(idx) => {
+                                palette_pick(idx);
+                                palette_open = false;
+                            }
+                            for hit[i] in palette_hits {
+                                FlexRow {
+                                    gap: 8px;
+                                    align_items: center;
+                                    Text { text: "[\{hit.kind}] \{hit.title}"; font_weight: semibold; }
+                                    Text { text: "(\{hit.domain}) \{hit.snippet}"; font_size: 12px; opacity: 0.75; overflow: elide; grow: 1; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5 Workspaces
+            TabWidget {
+                current @= active_tab;
+                grow: 1;
+
+                // ─── Tab 0: Markdown Studio ───────────────────────────────────
+                Tab {
+                    title: "Ghi chú";
+                    FlexRow {
+                        gap: 8px;
+                        width: fill;
+                        height: fill;
+
+                        // Left: Note list
+                        FlexColumn {
+                            width: 220px;
+                            height: fill;
+                            gap: 6px;
+                            FlexRow {
+                                gap: 4px;
+                                Button { text: "+ Mới (Ctrl+N)"; clicked => { note_new(); } }
+                                Button { text: "Lưu (Ctrl+S)"; clicked => { note_save(); } }
+                            }
+                            TextEdit {
+                                text @= note_filter;
+                                placeholder: "Lọc ghi chú…";
+                                edited(q) => { note_filter_changed(q); }
+                            }
+                            ListView {
+                                item_height: 30px;
+                                grow: 1;
+                                selected(idx) => {
+                                    selected_note = idx;
+                                    note_selected(idx);
+                                }
+                                for n[i] in notes {
+                                    FlexRow {
+                                        gap: 4px;
+                                        align_items: center;
+                                        Text { text: n.title; grow: 1; overflow: elide; }
+                                        Text { text: "[\{n.backlinks}]"; font_size: 11px; opacity: 0.65; }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Center: Editor + [[ autocomplete + live Markdown preview slot
+                        FlexColumn {
+                            grow: 1;
+                            height: fill;
+                            gap: 6px;
+                            FlexRow {
+                                gap: 6px;
+                                TextEdit { text @= note_title; placeholder: "Tiêu đề ghi chú"; grow: 1; }
+                                TextEdit { text @= note_domain; placeholder: "domain"; width: 110px; }
+                                TextEdit { text @= note_rel_path; placeholder: "file.md"; width: 150px; }
+                            }
+                            FlexRow {
+                                gap: 6px;
+                                TextEdit { text @= note_tags; placeholder: "tags (phân cách dấu phẩy)"; grow: 1; }
+                                TextEdit { text @= note_concepts; placeholder: "concepts frontmatter (vd: cong-nghe)"; grow: 1; }
+                            }
+                            if wikilink_open {
+                                Card {
+                                    padding: 6px;
+                                    FlexRow {
+                                        gap: 6px;
+                                        align_items: center;
+                                        Text { text: "Liên kết [[ :"; font_size: 12px; font_weight: semibold; }
+                                        for cand in wikilink_candidates {
+                                            Button {
+                                                text: cand;
+                                                clicked => { wikilink_picked(cand); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            TextEdit {
+                                text @= note_body;
+                                multiline: true;
+                                placeholder: "Viết Markdown… gõ [[ để liên kết Khái niệm hoặc Ghi chú.";
+                                grow: 1;
+                                edited(txt) => { note_body_edited(txt); }
+                            }
+                            // Slot receives the live `lipos::widgets::Markdown` preview pane
+                            Card {
+                                padding: 8px;
+                                Column {
+                                    height: 170px;
+                                    slot;
+                                }
+                            }
+                        }
+
+                        // Right: O(1) Backlinks & Inferred Claims
+                        FlexColumn {
+                            width: 240px;
+                            height: fill;
+                            gap: 6px;
+                            Text { text: "Backlinks O(1) (\{backlinks.length})"; font_weight: semibold; }
+                            ListView {
+                                item_height: 26px;
+                                height: 180px;
+                                for bl in backlinks {
+                                    Button {
+                                        text: bl.title;
+                                        clicked => { backlink_clicked(bl.id); }
+                                    }
+                                }
+                            }
+                            Divider {}
+                            Text { text: "Suy diễn liên quan"; font_weight: semibold; }
+                            ListView {
+                                item_height: 26px;
+                                grow: 1;
+                                for inf in note_inferred {
+                                    Text { text: inf; font_size: 12px; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ─── Tab 1: Graph & ProofLattice Explorer ─────────────────────
+                Tab {
+                    title: "Đồ thị & Suy diễn";
+                    FlexRow {
+                        gap: 8px;
+                        width: fill;
+                        height: fill;
+
+                        FlexColumn {
+                            grow: 1;
+                            height: fill;
+                            gap: 6px;
+                            FlexRow {
+                                gap: 8px;
+                                align_items: center;
+                                Text { text: "Trung tâm: \{graph_center_label}"; font_weight: semibold; grow: 1; }
+                                TextEdit { text @= graph_as_of; placeholder: "as_of ms (rỗng = hiện tại)"; width: 170px; }
+                                Button { text: "Cập nhật đồ thị"; clicked => { graph_refresh(); } }
+                            }
+                            Drawing {
+                                paint: rust { crate::graph_paint::graph_painter() };
+                                event: rust { crate::graph_paint::graph_event_handler() };
+                                width: fill;
+                                height: 240px;
+                                redraw: graph_redraw_tick;
+                            }
+                            Text { text: "Truy vấn Luật Đồ thị Động (Nấc 3 — datafrog; click nút trên đồ thị để chuyển tâm)"; font_weight: semibold; font_size: 13px; }
+                            FlexRow {
+                                gap: 6px;
+                                TextEdit { text @= datalog_program; multiline: true; height: 64px; grow: 1; }
+                                FlexColumn {
+                                    width: 220px;
+                                    gap: 4px;
+                                    TextEdit { text @= datalog_goal; placeholder: "Mục tiêu, vd: reach(X, Y)"; }
+                                    Button { text: "Chạy Datalog"; clicked => { datalog_run(); } }
+                                }
+                            }
+                            FlexRow {
+                                gap: 6px;
+                                align_items: center;
+                                TextEdit { text @= new_rule_slug; placeholder: "slug luật lưu sổ cái"; width: 140px; }
+                                TextEdit { text @= new_rule_domain; placeholder: "domain"; width: 90px; }
+                                TextEdit { text @= new_rule_label; placeholder: "Nhãn luật"; grow: 1; }
+                                Button { text: "Lưu Luật"; clicked => { datalog_save_rule(); } }
+                            }
+                            if saved_datalog_rules.length > 0 {
+                                ListView {
+                                    item_height: 24px;
+                                    height: 54px;
+                                    selected(idx) => { datalog_pick_rule(idx); }
+                                    for r[i] in saved_datalog_rules {
+                                        Text { text: "• \{r.label} (\{r.domain}/\{r.slug})"; font_size: 11px; overflow: elide; }
+                                    }
+                                }
+                            }
+                            Text { text: datalog_output; font_family: "mono"; font_size: 12px; wrap: word_wrap; }
+                        }
+
+                        FlexColumn {
+                            width: 310px;
+                            height: fill;
+                            gap: 6px;
+                            Text { text: "Quan hệ & ProofLattice"; font_weight: semibold; }
+                            ListView {
+                                item_height: 28px;
+                                height: 200px;
+                                selected(idx) => {
+                                    selected_proof_detail = graph_edges[idx].proof_text;
+                                }
+                                for edge[i] in graph_edges {
+                                    Text {
+                                        text: edge.inferred ? "[Suy diễn] \{edge.label}" : "[Gốc] \{edge.label}";
+                                        font_size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                            Card {
+                                padding: 8px;
+                                Text { text: selected_proof_detail; font_size: 12px; wrap: word_wrap; }
+                            }
+                            Divider {}
+                            Text { text: "Cảnh báo Mâu thuẫn / Thiếu Slot"; font_weight: semibold; }
+                            ListView {
+                                item_height: 26px;
+                                grow: 1;
+                                for alert in integrity_alerts {
+                                    Text { text: alert; font_size: 12px; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ─── Tab 2: Concepts & Domains Dictionary ─────────────────────
+                Tab {
+                    title: "Khái niệm & Lĩnh vực";
+                    FlexRow {
+                        gap: 8px;
+                        width: fill;
+                        height: fill;
+
+                        FlexColumn {
+                            width: 240px;
+                            height: fill;
+                            gap: 6px;
+                            Text { text: "Lĩnh vực (Domains)"; font_weight: semibold; }
+                            ListView {
+                                item_height: 30px;
+                                grow: 1;
+                                for d in domains {
+                                    Text { text: "\{d.slug} — \{d.label}"; font_size: 13px; overflow: elide; }
+                                }
+                            }
+                            Card {
+                                padding: 6px;
+                                Column {
+                                    gap: 4px;
+                                    Text { text: "Thêm Lĩnh vực"; font_weight: semibold; font_size: 12px; }
+                                    TextEdit { text @= new_domain_slug; placeholder: "slug (vd: law.labor)"; }
+                                    TextEdit { text @= new_domain_label; placeholder: "Tên hiển thị"; }
+                                    Button { text: "+ Lưu Lĩnh vực"; clicked => { domain_create(); } }
+                                }
+                            }
+                        }
+
+                        FlexColumn {
+                            grow: 1;
+                            height: fill;
+                            gap: 6px;
+                            FlexRow {
+                                gap: 8px;
+                                align_items: center;
+                                Text { text: "Từ điển Khái niệm (\{concepts.length})"; font_weight: semibold; grow: 1; }
+                                Button {
+                                    text: "Xuất YAML";
+                                    clicked => {
+                                        yaml_io_open = true;
+                                        concept_export_yaml();
+                                    }
+                                }
+                                Button {
+                                    text: yaml_io_open ? "Ẩn YAML" : "Nhập YAML";
+                                    clicked => { yaml_io_open = !yaml_io_open; }
+                                }
+                            }
+                            if yaml_io_open {
+                                Card {
+                                    padding: 8px;
+                                    Column {
+                                        gap: 6px;
+                                        TextEdit {
+                                            text @= yaml_io_text;
+                                            multiline: true;
+                                            height: 110px;
+                                            placeholder: "Dán hoặc xem YAML Từ điển Khái niệm & Lĩnh vực…";
+                                        }
+                                        FlexRow {
+                                            gap: 6px;
+                                            Button { text: "Nhập YAML vào Sổ cái"; clicked => { concept_import_yaml(); } }
+                                            Button { text: "Đóng"; clicked => { yaml_io_open = false; } }
+                                        }
+                                    }
+                                }
+                            }
+                            ListView {
+                                item_height: 44px;
+                                grow: 1;
+                                selected(idx) => { concept_selected(idx); }
+                                for c[i] in concepts {
+                                    Column {
+                                        gap: 2px;
+                                        Text { text: "\{c.label} (\{c.domain}/\{c.slug}, v\{c.version})"; font_weight: semibold; font_size: 13px; }
+                                        Text { text: "\{c.gloss} | Không phải: \{c.not_meaning}"; font_size: 11px; opacity: 0.8; overflow: elide; }
+                                    }
+                                }
+                            }
+                            Card {
+                                padding: 6px;
+                                Text { text: concept_history_text; font_size: 11px; wrap: word_wrap; }
+                            }
+                            Card {
+                                padding: 8px;
+                                Column {
+                                    gap: 6px;
+                                    Text { text: "Thêm / Phiên bản mới Khái niệm"; font_weight: semibold; }
+                                    FlexRow {
+                                        gap: 6px;
+                                        TextEdit { text @= new_concept_slug; placeholder: "slug (vd: cong-nghe)"; width: 140px; }
+                                        TextEdit { text @= new_concept_domain; placeholder: "domain"; width: 100px; }
+                                        TextEdit { text @= new_concept_label; placeholder: "Tên hiển thị"; grow: 1; }
+                                        TextEdit { text @= new_concept_parent; placeholder: "khái niệm cha"; width: 130px; }
+                                    }
+                                    TextEdit { text @= new_concept_gloss; placeholder: "Định nghĩa ngắn (gloss)"; }
+                                    FlexRow {
+                                        gap: 6px;
+                                        TextEdit { text @= new_concept_not_meaning; placeholder: "Tránh hiểu nhầm (not_meaning)"; grow: 1; }
+                                        TextEdit { text @= new_concept_disjoint; placeholder: "disjoint (vd: do-dien-tu)"; width: 150px; }
+                                        TextEdit { text @= new_concept_slots; placeholder: "required_slots"; width: 130px; }
+                                        Button { text: "Lưu Khái niệm"; clicked => { concept_create(); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ─── Tab 3: PDF & Document Library ────────────────────────────
+                Tab {
+                    title: "Thư viện PDF";
+                    FlexRow {
+                        gap: 8px;
+                        width: fill;
+                        height: fill;
+
+                        FlexColumn {
+                            width: 240px;
+                            height: fill;
+                            gap: 6px;
+                            Button { text: "Quét & lập chỉ mục library/"; clicked => { library_rescan(); } }
+                            ListView {
+                                item_height: 34px;
+                                grow: 1;
+                                selected(idx) => {
+                                    selected_lib = idx;
+                                    library_select(idx);
+                                }
+                                for doc[i] in library_docs {
+                                    Column {
+                                        Text { text: doc.title; font_weight: semibold; font_size: 13px; overflow: elide; }
+                                        Text { text: "\{doc.pages} trang • \{doc.chunks} vector chunks"; font_size: 11px; opacity: 0.75; }
+                                    }
+                                }
+                            }
+                        }
+
+                        FlexColumn {
+                            grow: 1;
+                            height: fill;
+                            gap: 6px;
+                            FlexRow {
+                                gap: 8px;
+                                align_items: center;
+                                Button { text: "← Trang trước"; clicked => { library_page_delta(-1); } }
+                                Text { text: "Trang \{lib_page_index + 1} / \{lib_page_count}"; font_weight: semibold; }
+                                Button { text: "Trang sau →"; clicked => { library_page_delta(1); } }
+                            }
+                            Image {
+                                source: rust { crate::pdf_raster::page_texture() };
+                                width: 460px;
+                                height: 220px;
+                            }
+                            ScrollArea {
+                                grow: 1;
+                                Text { text: lib_page_text; font_size: 13px; wrap: word_wrap; }
+                            }
+                        }
+                    }
+                }
+
+                // ─── Tab 4: Candidate Inbox & Agent Domain ACL ────────────────
+                Tab {
+                    title: "Hộp thư AI & ACL";
+                    FlexRow {
+                        gap: 8px;
+                        width: fill;
+                        height: fill;
+
+                        FlexColumn {
+                            grow: 1;
+                            height: fill;
+                            gap: 6px;
+                            Text { text: "Hộp thư Duyệt Tri thức AI — Candidate Inbox (\{inbox_items.length})"; font_weight: semibold; }
+                            ListView {
+                                item_height: 54px;
+                                grow: 1;
+                                for item in inbox_items {
+                                    Card {
+                                        padding: 6px;
+                                        FlexRow {
+                                            gap: 8px;
+                                            align_items: center;
+                                            Column {
+                                                gap: 2px;
+                                                Text { text: item.is_disputed ? "[TRANH CHẤP] \{item.summary} [\{item.domain}] \{item.gate_badge}" : "\{item.summary} [\{item.domain}] \{item.gate_badge}"; font_weight: semibold; font_size: 12px; }
+                                                Text { text: "Nguồn: \{item.actor} • \{item.source_uri}"; font_size: 11px; opacity: 0.75; }
+                                            }
+                                            Space { grow: 1; }
+                                            Button {
+                                                text: item.is_disputed ? "Giữ mới" : "Duyệt";
+                                                clicked => { inbox_decide(item.claim_id, true, item.is_disputed); }
+                                            }
+                                            Button {
+                                                text: item.is_disputed ? "Giữ cũ" : "Từ chối";
+                                                clicked => { inbox_decide(item.claim_id, false, item.is_disputed); }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Card {
+                                padding: 8px;
+                                Column {
+                                    gap: 6px;
+                                    Text { text: "Gắn Tranh chấp Mệnh đề (meta:disputes)"; font_weight: semibold; font_size: 12px; }
+                                    FlexRow {
+                                        gap: 6px;
+                                        TextEdit { text @= dispute_target_id; placeholder: "claim_id gốc (32-hex)"; grow: 1; }
+                                        TextEdit { text @= dispute_domain; placeholder: "domain"; width: 100px; }
+                                    }
+                                    FlexRow {
+                                        gap: 6px;
+                                        TextEdit { text @= dispute_subject; placeholder: "chủ thể"; width: 130px; }
+                                        TextEdit { text @= dispute_predicate; placeholder: "quan hệ"; width: 110px; }
+                                        TextEdit { text @= dispute_value; placeholder: "giá trị phản bác mới"; grow: 1; }
+                                        Button { text: "Tạo Tranh chấp"; clicked => { dispute_create(); } }
+                                    }
+                                }
+                            }
+                        }
+
+                        FlexColumn {
+                            width: 310px;
+                            height: fill;
+                            gap: 6px;
+                            Text { text: "Tường lửa Quyền Đa Agent (DomainAcl)"; font_weight: semibold; }
+                            ListView {
+                                item_height: 44px;
+                                grow: 1;
+                                for acl in acl_items {
+                                    Column {
+                                        Text { text: acl.actor; font_weight: semibold; font_size: 12px; }
+                                        Text { text: "Đọc: \{acl.read_domains} | Đề xuất: \{acl.propose_domains}"; font_size: 11px; opacity: 0.8; overflow: elide; }
+                                    }
+                                }
+                            }
+                            Card {
+                                padding: 8px;
+                                Column {
+                                    gap: 6px;
+                                    Text { text: "Cập nhật quyền Agent"; font_weight: semibold; font_size: 12px; }
+                                    TextEdit { text @= edit_acl_agent; placeholder: "Tên agent (vd: claude-code)"; }
+                                    TextEdit { text @= edit_acl_read; placeholder: "read_domains (phân cách dấu phẩy)"; }
+                                    TextEdit { text @= edit_acl_propose; placeholder: "propose_domains (phân cách dấu phẩy)"; }
+                                    Button { text: "Lưu ACL"; clicked => { acl_save(); } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,35 @@
+[package]
+name = "tangthu-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Three-layer storage engine: Markdown Vault + 5-table SQLite WAL ledger + Arrow Feather v2 mmap"
+
+[features]
+default = []
+# Downloads and runs ONNX multilingual-e5-base (~150 MB) via fastembed when enabled.
+embeddings = ["dep:fastembed"]
+
+[dependencies]
+tangthu-types = { workspace = true }
+tangthu-ontology = { workspace = true }
+rusqlite = { workspace = true }
+arrow-array = { workspace = true }
+arrow-buffer = { workspace = true }
+arrow-ipc = { workspace = true }
+arrow-schema = { workspace = true }
+memmap2 = { workspace = true }
+roaring = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde-saphyr = { workspace = true }
+thiserror = { workspace = true }
+notify = { workspace = true }
+ignore = { workspace = true }
+lopdf = { workspace = true }
+pdf-extract = { workspace = true }
+fastembed = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

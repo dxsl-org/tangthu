@@ -1,0 +1,17 @@
+[package]
+name = "tangthu-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Standalone native Lipos desktop Second Brain & Ontology Studio for Tangthu"
+
+[dependencies]
+tangthu-types = { workspace = true }
+serde_json = { workspace = true }
+lipos = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985", features = ["std", "image-decode", "svg"] }
+lipos-winit = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985", default-features = false, features = ["system-appearance", "win-chrome"] }
+lipos-designs = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985" }
+
+[build-dependencies]
+lipos-build = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985" }
