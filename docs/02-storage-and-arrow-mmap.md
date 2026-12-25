@@ -2,7 +2,7 @@
 
 ## 1. Tại sao tách 3 lớp vật lý?
 
-Số đo thực tế trên `haily.db` ([ADR-0003](file:///D:/haily/docs/decisions/0003-split-vault-index-db.md)) chứng minh rằng việc nhét chung văn bản ghi chú, sổ cái quan hệ, và hàng trăm MB vector `f32` vào một file SQLite duy nhất gây ra 3 hệ lụy:
+Số đo thực tế trên `haily.db` (`ADR-0003` trong `dxsl-org/haily`) chứng minh rằng việc nhét chung văn bản ghi chú, sổ cái quan hệ, và hàng trăm MB vector `f32` vào một file SQLite duy nhất gây ra 3 hệ lụy:
 1. File DB phình lên 1,6 GB và thư mục backup phình lên > 20 GB (90% là chỉ mục dựng lại được).
 2. Duyệt đồ thị nhiều bước trên B-Tree 4 KB của SQLite gây pointer-chasing chậm hơn mảng CSR trong RAM 50×–200×.
 3. Nạp lại đồ thị HNSW và hàng trăm nghìn vector khi mở app tốn nhiều giây và ngốn > 1 GB RAM.

@@ -1,4 +1,4 @@
-# License, source, and dependency ban gate for Tàng thư (`D:\tangthu`).
+# License, source, and dependency ban gate for Tàng thư (`dxsl-org/tangthu`).
 # Enforces AGENTS.md Invariant #3: clean-room MPL-2.0 workspace, zero GPL/AGPL crates,
 # and OFL-1.1 fonts strictly isolated to `tangthu-app`.
 

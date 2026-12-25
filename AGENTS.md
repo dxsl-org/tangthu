@@ -3,7 +3,7 @@
 ## 1. Build & Test Rules (Windows Dev Machine)
 
 **Mọi lệnh Cargo (`check`, `clippy`, `test`, `build`) BẮT BUỘC chạy qua `.\scripts\cargo-ecore.ps1`, không chạy `cargo` trần.**
-- Wrapper đặt mức ưu tiên tiến trình `Idle` và ghim `CARGO_TARGET_DIR` về `D:\tangthu\target`.
+- Wrapper đặt mức ưu tiên tiến trình `Idle` và ghim `CARGO_TARGET_DIR` về `./target` tại thư mục gốc repository (`dxsl-org/tangthu`).
 
 ```powershell
 .\scripts\cargo-ecore.ps1 check --workspace
@@ -27,5 +27,5 @@
 4. **Single-Owner RAM Authority:**
    - Duy nhất `tangthu-daemon` mở quyền ghi `ledger.sqlite`, cập nhật `*.arrow`, và giữ bản `OntologyReasoner` + ONNX `multilingual-e5-base` trong RAM.
    - `tangthu-app` (Lipos), **Haily**, và các MCP Client không mở trực tiếp `ledger.sqlite` để ghi mà giao tiếp qua IPC/stdio với `tangthu-daemon`.
-5. **Tách bạch ranh giới với Haily (`D:\haily`):**
+5. **Tách bạch ranh giới với Haily (`dxsl-org/haily`):**
    - `tangthu` không bao giờ depend vào bất kỳ crate nào của Haily (`haily-*`). Liên kết nguồn gốc từ Haily đi qua `ProvenanceUri` (`haily://conversation/<uuid>/message/<id>`), không dùng SQLite Foreign Key xuyên hệ thống.

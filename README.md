@@ -1,10 +1,10 @@
 # Tàng thư (`tangthu`)
 
-**Tàng thư** là hệ quản trị tri thức cục bộ (*Local-First Second Brain*) và **Động cơ Ontology thuần dữ liệu** độc lập, xây dựng bằng Rust (`MPL-2.0`) và giao diện desktop native **Lipos** (`dxsl-org/lipos`, 0 WebView2, 0 Electron/Chromium).
+**Tàng thư** ([`dxsl-org/tangthu`](https://github.com/dxsl-org/tangthu)) là hệ quản trị tri thức cục bộ (*Local-First Second Brain*) và **Động cơ Ontology thuần dữ liệu** độc lập, xây dựng bằng Rust (`MPL-2.0`) và giao diện desktop native [**Lipos**](https://github.com/dxsl-org/lipos) (`dxsl-org/lipos`, 0 WebView2, 0 Electron/Chromium).
 
 Tàng thư phục vụ đồng thời 2 vai trò:
 1. **Ứng dụng Ghi chú & Bộ não thứ 2 độc lập cho con người (`tangthu-app`):** Khởi động tức thì, chỉ tốn `~25–40 MB RAM`, lưu ghi chú bằng file Markdown thật (`notes/**/*.md` + YAML frontmatter + `[[wikilinks]]`), Thư viện PDF/tài liệu (`library/`), Từ điển Khái niệm & Lĩnh vực bitemporal, Đồ thị thực thể kèm vết chứng minh `ProofLattice` — hoạt động **100% offline không cần LLM**.
-2. **Kho Tri thức & Não Suy Diễn chuẩn mở cho mọi AI Agent (`tangthu` / `tangthu-daemon`):** Phục vụ **Haily** (`D:\haily`) và bất kỳ AI Agent nào (Claude Code, Cursor, Codex, Antigravity) qua Local Named-Pipe/Unix Socket IPC, **MCP Server (`tangthu mcp`, chuẩn `2025-06-18`)** và CLI, với tường lửa phân quyền theo Lĩnh vực (*Per-Agent Domain ACL*) và hộp thư duyệt tri thức (*Candidate Inbox*).
+2. **Kho Tri thức & Não Suy Diễn chuẩn mở cho mọi AI Agent (`tangthu` / `tangthu-daemon`):** Phục vụ **Haily** (`dxsl-org/haily`) và bất kỳ AI Agent nào (Claude Code, Cursor, Codex, Antigravity) qua Local Named-Pipe/Unix Socket IPC, **MCP Server (`tangthu mcp`, chuẩn `2025-06-18`)** và CLI, với tường lửa phân quyền theo Lĩnh vực (*Per-Agent Domain ACL*) và hộp thư duyệt tri thức (*Candidate Inbox*).
 
 ---
 
@@ -61,7 +61,7 @@ Mọi lệnh Cargo chạy qua wrapper ưu tiên Idle:
 ## Tham chiếu CLI (`tangthu`)
 
 ```powershell
-$VAULT = "C:\Users\Admin\AppData\Local\tangthu\vault"
+$VAULT = "$env:LOCALAPPDATA\tangthu\vault"   # Linux/macOS: ~/.local/share/tangthu/vault
 
 # 1. Chạy tiến trình nền duy nhất (IPC + watcher notes/library + idle compaction)
 .\target\release\tangthu.exe --vault $VAULT serve
@@ -73,15 +73,15 @@ $VAULT = "C:\Users\Admin\AppData\Local\tangthu\vault"
 .\target\release\tangthu.exe --vault $VAULT status
 .\target\release\tangthu.exe --vault $VAULT search "kiến trúc arrow" --top-k 10
 .\target\release\tangthu.exe --vault $VAULT compact
-.\target\release\tangthu.exe --vault $VAULT backup D:\backups\tangthu
+.\target\release\tangthu.exe --vault $VAULT backup ./tangthu-backup
 
 # 4. Xuất / Nhập Từ điển Khái niệm & Lĩnh vực dạng YAML
 .\target\release\tangthu.exe --vault $VAULT export-concepts --output concepts.yaml
 .\target\release\tangthu.exe --vault $VAULT import-concepts concepts.yaml
 
 # 5. Di trú 1 lần từ haily.db (mở haily.db strictly READ-ONLY, chép thẳng vector e5-base 768 chiều)
-.\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "C:\Users\Admin\AppData\Local\haily\haily.db" --dry-run
-.\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "C:\Users\Admin\AppData\Local\haily\haily.db"
+.\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "$env:LOCALAPPDATA\haily\haily.db" --dry-run
+.\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "$env:LOCALAPPDATA\haily\haily.db"
 ```
 
 ---
@@ -96,10 +96,10 @@ $VAULT = "C:\Users\Admin\AppData\Local\tangthu\vault"
 {
   "mcpServers": {
     "tangthu": {
-      "command": "D:\\tangthu\\target\\release\\tangthu.exe",
+      "command": "tangthu",
       "args": [
         "--vault",
-        "C:\\Users\\Admin\\AppData\\Local\\tangthu\\vault",
+        "<path-to-tangthu-vault>",
         "mcp",
         "--agent",
         "claude-code"
@@ -124,11 +124,11 @@ $VAULT = "C:\Users\Admin\AppData\Local\tangthu\vault"
 
 ---
 
-## Kết nối với Haily (`D:\haily`)
+## Kết nối với Haily (`dxsl-org/haily`)
 
 Trong Haily → **Cài đặt → Chung → Tàng thư (Ontology Second Brain)**:
 - Chọn **Kho tri thức (`kms.backend`)**: `Tàng thư (tangthu)`
-- Chọn **Thư mục Vault (`tangthu.vault`)**: `C:\Users\Admin\AppData\Local\tangthu\vault`
+- Chọn **Thư mục Vault (`tangthu.vault`)**: `%LOCALAPPDATA%\tangthu\vault` (hoặc `~/.local/share/tangthu/vault` trên Linux/macOS)
 - Bật **Dùng chung mô hình nhúng ONNX (`tangthu.shared_embedder = true`)** để tránh nạp bản `multilingual-e5-base` thứ hai vào RAM.
 - Bật **Phản chiếu tri thức (`tangthu.mirror_writes = true`)** để đồng bộ `kms_remember`, `kms_concept_define`, `kms_forget`, `soft_delete` và Hermit `Skill`/`Lesson` qua bảng `tangthu_outbox` bảo đảm *at-least-once / idempotent*.
 

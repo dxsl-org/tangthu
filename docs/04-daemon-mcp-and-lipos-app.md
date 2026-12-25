@@ -2,7 +2,7 @@
 
 ## 1. `tangthu-daemon`: Một tiến trình chủ quản duy nhất theo User
 
-Giống mô hình đã kiểm chứng trên Haily (`Quyết định 59`, `ADR-0002`), chỉ có **duy nhất 1 tiến trình nền `tangthu-daemon`** theo user OS được phép ghi `ontology/ledger.sqlite`, quản lý compaction `hot_index/*.arrow`, nạp mô hình ONNX `multilingual-e5-base` và giữ `OntologyReasoner` trong RAM.
+Giống mô hình đã kiểm chứng trên `dxsl-org/haily` (`Quyết định 59`, `ADR-0002`), chỉ có **duy nhất 1 tiến trình nền `tangthu-daemon`** theo user OS được phép ghi `ontology/ledger.sqlite`, quản lý compaction `hot_index/*.arrow`, nạp mô hình ONNX `multilingual-e5-base` và giữ `OntologyReasoner` trong RAM.
 
 ### Ba giao diện truy cập của `tangthu-daemon`
 1. **Local IPC tốc độ cao (Named Pipe trên Windows / Unix Domain Socket trên Linux & macOS):**
@@ -30,7 +30,7 @@ Khi nhiều AI Agent cùng cắm vào một Bộ não thứ 2, bảo mật đư�
 
 ---
 
-## 3. `tangthu-app`: Ứng dụng Desktop Native trên **Lipos** (`dxsl-org/lipos`)
+## 3. `tangthu-app`: Ứng dụng Desktop Native trên [**Lipos**](https://github.com/dxsl-org/lipos) (`dxsl-org/lipos`)
 
 `tangthu-app` chỉ link `tangthu-types`, `lipos` (`dxsl-org/lipos`, đã hoàn tất đủ 21 pha P0–P2) và client IPC mỏng — **0 WebView2, 0 Electron/Chromium**, mục tiêu:
 - Khởi động nguội `< 50 ms`, tiêu thụ `~25–40 MB RAM`.

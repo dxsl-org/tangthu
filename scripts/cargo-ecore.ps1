@@ -1,4 +1,4 @@
-# Runs cargo at Idle priority on this dev machine with CARGO_TARGET_DIR pinned inside D:\tangthu\target.
+# Runs cargo at Idle priority on Windows with CARGO_TARGET_DIR pinned inside ./target at the repository root.
 param(
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$CargoArgs
