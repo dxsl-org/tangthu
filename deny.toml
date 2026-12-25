@@ -1,6 +1,6 @@
 # License, source, and dependency ban gate for Tàng thư (`D:\tangthu`).
-# Enforces AGENTS.md Invariant #3: zero GPL crates, and MPL-2.0 / OFL-1.1 strictly isolated
-# to Lipos GUI rendering/font crates inside `tangthu-app`.
+# Enforces AGENTS.md Invariant #3: clean-room MPL-2.0 workspace, zero GPL/AGPL crates,
+# and OFL-1.1 fonts strictly isolated to `tangthu-app`.
 
 [graph]
 all-features = false
@@ -24,16 +24,8 @@ allow = [
     "Zlib",
     "CC0-1.0",
     "Unlicense",
+    "MPL-2.0",
 ]
-
-[[licenses.exceptions]]
-# File-level MPL-2.0 strictly confined to GUI binary `tangthu-app` (never core crates).
-allow = ["MPL-2.0"]
-name = "lipos-raster"
-
-[[licenses.exceptions]]
-allow = ["MPL-2.0"]
-name = "lipos-text"
 
 [[licenses.exceptions]]
 # Bundled Inter & JetBrains Mono fonts for `tangthu-app`.

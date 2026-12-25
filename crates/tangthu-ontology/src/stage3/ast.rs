@@ -1,5 +1,5 @@
 //! Clean-room Horn-clause Datalog AST, parser, and range-restriction safety checker
-//! for Stage 3 dynamic graph rules (`MIT OR Apache-2.0`).
+//! for Stage 3 dynamic graph rules (`MPL-2.0`).
 //!
 //! Boundary with Cortex (`docs/06-tri-architecture-haily-cortex-tangthu.md` §3.1):
 //! Strictly 2-valued closed-world graph query & candidate filtering over `SymbolId(u32)` —

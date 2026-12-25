@@ -11,7 +11,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0 OR MIT"
+license = "MPL-2.0"
 authors = ["DXSL"]
 description = "Local-first data-driven ontology second brain and AI knowledge engine built in Rust and Lipos"
 repository = "https://github.com/dxsl-org/tangthu"

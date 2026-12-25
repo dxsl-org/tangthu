@@ -2,7 +2,7 @@
 
 ## 1. Triết lý: Làm chủ hoàn toàn, không phụ thuộc DB ngoại lai, phát triển tăng dần
 
-Thay vì phụ thuộc vào `CozoDB` (upstream `cozodb/cozo` đã ngừng bảo trì từ cuối 2024, giấy phép MPL-2.0, dùng `DataValue` bọc heap tốn RAM và khó mang vết giải thích qua chu trình), **Tàng thư** xây dựng bộ máy suy diễn Ontology thuần Rust (`MIT OR Apache-2.0`) trong crate `tangthu-ontology`, hoạt động trên chỉ số nguyên `SymbolId(u32)` dày đặc.
+Thay vì phụ thuộc vào `CozoDB` (upstream `cozodb/cozo` đã ngừng bảo trì từ cuối 2024, giấy phép MPL-2.0, dùng `DataValue` bọc heap tốn RAM và khó mang vết giải thích qua chu trình), **Tàng thư** xây dựng bộ máy suy diễn Ontology thuần Rust (`MPL-2.0`, 100% bản quyền gốc DXSL) trong crate `tangthu-ontology`, hoạt động trên chỉ số nguyên `SymbolId(u32)` dày đặc.
 
 - Quy mô điển hình trong RAM: `100.000` Nodes + `500.000` Claims × 16 bytes ≈ **8–25 MB RAM** (thay vì 100–150 MB trên `DataValue`).
 - Toàn bộ ẩn sau 1 trait duy nhất [`OntologyReasoner`](../crates/tangthu-ontology/src/lib.rs) để từng nấc có thể nâng cấp dần mà không ảnh hưởng tới `tangthu-daemon`, Haily hay `tangthu-app`.
@@ -67,7 +67,7 @@ Khi người dùng nâng cao hoặc các module cần nạp các **luật đồ 
 
 ## 3. Nguyên tắc Clean-Room & 3 Ý tưởng Học thuật Kế thừa
 
-Để giữ giấy phép **100% `Apache-2.0 OR MIT`**, tuyệt đối không sao chép mã nguồn từ `cozodb/cozo` (MPL-2.0). Chỉ áp dụng độc lập 3 kỹ thuật khoa học máy tính công khai đã được chứng minh hiệu quả:
+Để bảo toàn **100% bản quyền gốc clean-room thuộc DXSL (`MPL-2.0`, không vướng GPL hay mã ngoại lai)**, tuyệt đối không sao chép mã nguồn từ `cozodb/cozo` hay bất kỳ dự án thứ ba nào. Chỉ áp dụng độc lập 3 kỹ thuật khoa học máy tính công khai đã được chứng minh hiệu quả:
 1. **Virtual Predicates (Vị từ ảo trong thân luật):** Cho phép luật Nấc 3 gọi nguồn sinh ngoài `*vec_similar(query_vec, top_k)` hoặc `*fts_match(query_str, top_k)` như một quan hệ đầu vào, nối thẳng tìm kiếm ngữ nghĩa với suy diễn đồ thị.
 2. **Bitemporal Validity Pushdown:** Lọc lát cắt thời gian hiệu lực `(as_of_time_ms, as_of_tx)` ngay khi rút dữ liệu cơ sở vào `u32` relation trước vòng lặp fixpoint để bộ giải Datalog chạy trên đồ thị phẳng cực nhanh.
 3. **Tarjan SCC Stratification & Magic Sets:** Chuẩn lý thuyết Datalog để vừa an toàn phủ định vừa không nổ bộ nhớ khi kho tri thức lớn dần.

@@ -1,6 +1,6 @@
 # Tàng thư (`tangthu`)
 
-**Tàng thư** là hệ quản trị tri thức cục bộ (*Local-First Second Brain*) và **Động cơ Ontology thuần dữ liệu** độc lập, xây dựng bằng Rust (`Apache-2.0 OR MIT` cho toàn bộ lõi) và giao diện desktop native **Lipos** (`dxsl-org/lipos`, 0 WebView2, 0 Electron/Chromium).
+**Tàng thư** là hệ quản trị tri thức cục bộ (*Local-First Second Brain*) và **Động cơ Ontology thuần dữ liệu** độc lập, xây dựng bằng Rust (`MPL-2.0`) và giao diện desktop native **Lipos** (`dxsl-org/lipos`, 0 WebView2, 0 Electron/Chromium).
 
 Tàng thư phục vụ đồng thời 2 vai trò:
 1. **Ứng dụng Ghi chú & Bộ não thứ 2 độc lập cho con người (`tangthu-app`):** Khởi động tức thì, chỉ tốn `~25–40 MB RAM`, lưu ghi chú bằng file Markdown thật (`notes/**/*.md` + YAML frontmatter + `[[wikilinks]]`), Thư viện PDF/tài liệu (`library/`), Từ điển Khái niệm & Lĩnh vực bitemporal, Đồ thị thực thể kèm vết chứng minh `ProofLattice` — hoạt động **100% offline không cần LLM**.
@@ -147,11 +147,8 @@ Trong Haily → **Cài đặt → Chung → Tàng thư (Ontology Second Brain)**
 
 ## Giấy phép (License)
 
-Toàn bộ mã nguồn lõi của **Tàng thư** (`tangthu-types`, `tangthu-ontology`, `tangthu-store`, `tangthu-daemon`) và mã nguồn ứng dụng `tangthu-app` được cấp phép kép theo lựa chọn của bạn dưới:
+Toàn bộ mã nguồn của **Tàng thư** (`tangthu-types`, `tangthu-ontology`, `tangthu-store`, `tangthu-daemon`, `tangthu-app`) được phát hành dưới giấy phép **Mozilla Public License Version 2.0 (`MPL-2.0`)** — xem chi tiết tại [LICENSE](LICENSE).
 
-- **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE))
-- **MIT License** ([LICENSE-MIT](LICENSE-MIT))
-
-Bản nhị phân giao diện desktop `tangthu-app` liên kết với `lipos-raster` và `lipos-text` (MPL-2.0 mức file); mã nguồn gốc của Lipos được cung cấp tại <https://github.com/dxsl-org/lipos>.
+`tangthu-app` sử dụng bộ dựng giao diện native **Lipos** (<https://github.com/dxsl-org/lipos>).
 
 Copyright (c) 2026 DXSL.

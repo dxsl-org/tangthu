@@ -21,10 +21,9 @@
 2. **Derived Zero-Copy Indices (`Arrow Feather v2`):**
    - `hot_index/graph_csr.arrow` và `hot_index/doc_vectors.arrow` là chỉ mục dẫn xuất 100%, có thể xóa và dựng lại bất kỳ lúc nào từ `notes/`, `library/` và `ledger.sqlite`.
    - Không lưu vector BLOB nặng vào `ledger.sqlite`. Sao lưu chỉ chép `notes/`, `library/` và `ontology/ledger.sqlite`.
-3. **Clean-Room Permissive Licensing (`Apache-2.0 OR MIT`):**
-   - Toàn bộ crate lõi (`tangthu-types`, `tangthu-ontology`, `tangthu-store`, `tangthu-daemon`) giữ giấy phép `Apache-2.0 OR MIT` và `#![forbid(unsafe_code)]` (trừ duy nhất module `mmap` được cô lập và kiểm duyệt riêng trong `tangthu-store` khi bổ sung `memmap2`).
-   - **Cấm tuyệt đối** chép mã nguồn từ `cozodb/cozo` (MPL-2.0) hay dự án GPL. Chỉ áp dụng các thuật toán khoa học máy tính công khai (Virtual Predicates, Validity Pushdown, Tarjan SCC Stratification, Magic Sets) cài đặt clean-room trên `ascent` (`MIT`), `datafrog` (`MIT OR Apache-2.0`), và `arrow-ipc` (`Apache-2.0`).
-   - Nghĩa vụ MPL-2.0 mức file của `lipos-raster`/`lipos-text` và OFL font chỉ áp dụng cho binary GUI `tangthu-app`.
+3. **Clean-Room MPL-2.0 Licensing (100% DXSL Copyright, Zero GPL):**
+   - Toàn bộ workspace (`tangthu-types`, `tangthu-ontology`, `tangthu-store`, `tangthu-daemon`, `tangthu-app`) phát hành dưới giấy phép `MPL-2.0` và giữ `#![forbid(unsafe_code)]` (trừ duy nhất module `mmap` được cô lập và kiểm duyệt riêng trong `tangthu-store` khi bổ sung `memmap2`).
+   - **Cấm tuyệt đối** chép mã nguồn từ dự án bên ngoài (`cozodb/cozo` hay bất kỳ nguồn GPL/AGPL nào) nhằm bảo toàn 100% bản quyền gốc clean-room thuộc DXSL. Chỉ áp dụng các thuật toán khoa học máy tính công khai (Virtual Predicates, Validity Pushdown, Tarjan SCC Stratification, Magic Sets) cài đặt độc lập trên các crate tương thích (`ascent`, `datafrog`, `arrow-ipc`, `lipos`) được kiểm soát tự động qua `cargo deny`.
 4. **Single-Owner RAM Authority:**
    - Duy nhất `tangthu-daemon` mở quyền ghi `ledger.sqlite`, cập nhật `*.arrow`, và giữ bản `OntologyReasoner` + ONNX `multilingual-e5-base` trong RAM.
    - `tangthu-app` (Lipos), **Haily**, và các MCP Client không mở trực tiếp `ledger.sqlite` để ghi mà giao tiếp qua IPC/stdio với `tangthu-daemon`.
