@@ -2,20 +2,21 @@
 //! `DaemonEventDto` broadcast channel, dispatching all `tangthu.*` JSON-RPC methods.
 
 use crate::acl::AclRegistry;
+use crate::cortex_companion;
 use crate::screen::{screen_proposal, ScreenVerdict};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tangthu_store::{StoreError, VaultEngine};
 use tangthu_types::rpc::{
-    ContextRequest, DaemonEventDto, DatalogQueryRequest, DisputeClaimRequest, EmbedRequest,
-    EmbedResponse, ExportConceptsYamlRequest, FocusObjectRequest, ForgetRequest,
+    ConsultCortexRequest, ContextRequest, DaemonEventDto, DatalogQueryRequest, DisputeClaimRequest,
+    EmbedRequest, EmbedResponse, ExportConceptsYamlRequest, FocusObjectRequest, ForgetRequest,
     ImportConceptsYamlRequest, InspectObjectRequest, NeighborsRequest, ProposeClaimRequest,
     ProposeConceptRequest, ProposeRuleSliceRequest, ProposeSkillRequest, ReadNoteRequest,
     ResolveDisputeRequest, RetractObjectsRequest, ReviewDecisionRequest, RpcRequest, RpcResponse,
     SaveDatalogRuleRequest, SearchRequest, SetAclRequest, UpsertDomainRequest, WriteNoteRequest,
 };
-use tangthu_types::{AgentPrincipal, ObjectId, ProvenanceUri};
+use tangthu_types::{AgentPrincipal, CortexGateStatus, ObjectId, ProvenanceUri};
 use tokio::sync::broadcast;
 
 pub struct DaemonState {
@@ -222,12 +223,8 @@ impl DaemonState {
                 to_val(concepts)
             }
             "tangthu.get_concept_history" => {
-                let id: ObjectId = parse_params(
-                    params
-                        .get("concept_id")
-                        .cloned()
-                        .unwrap_or(Value::Null),
-                )?;
+                let id: ObjectId =
+                    parse_params(params.get("concept_id").cloned().unwrap_or(Value::Null))?;
                 let engine = self.lock_engine()?;
                 let history = engine
                     .get_concept_history(id)
@@ -253,7 +250,10 @@ impl DaemonState {
                         p.not_meaning.as_deref().unwrap_or(""),
                     ] {
                         if let ScreenVerdict::Blocked { reason } = screen_proposal(field) {
-                            return Err((-32004, format!("proposal blocked by safety screen: {reason}")));
+                            return Err((
+                                -32004,
+                                format!("proposal blocked by safety screen: {reason}"),
+                            ));
                         }
                     }
                 }
@@ -294,13 +294,20 @@ impl DaemonState {
                         p.text_value.as_deref().unwrap_or(""),
                     ] {
                         if let ScreenVerdict::Blocked { reason } = screen_proposal(field) {
-                            return Err((-32004, format!("proposal blocked by safety screen: {reason}")));
+                            return Err((
+                                -32004,
+                                format!("proposal blocked by safety screen: {reason}"),
+                            ));
                         }
                     }
                 }
                 let mut engine = self.lock_engine()?;
                 let claim_id = engine
-                    .propose_claim(&p, &principal.as_actor_str(), caller_acl.direct_review_write)
+                    .propose_claim(
+                        &p,
+                        &principal.as_actor_str(),
+                        caller_acl.direct_review_write,
+                    )
                     .map_err(|e| (-32000, e.to_string()))?;
                 if let Ok(tx_id) = engine.ledger().latest_tx_id() {
                     self.emit_event(DaemonEventDto::VaultChanged { tx_id });
@@ -317,7 +324,10 @@ impl DaemonState {
             }
             "tangthu.review_item" => {
                 if !caller_acl.direct_review_write {
-                    return Err((-32003, "owner_ui required to review Candidate Inbox".to_string()));
+                    return Err((
+                        -32003,
+                        "owner_ui required to review Candidate Inbox".to_string(),
+                    ));
                 }
                 let p: ReviewDecisionRequest = parse_params(params)?;
                 let mut engine = self.lock_engine()?;
@@ -554,7 +564,7 @@ impl DaemonState {
                 }))
             }
             "tangthu.propose_rule_slice" => {
-                let p: ProposeRuleSliceRequest = parse_params(params)?;
+                let mut p: ProposeRuleSliceRequest = parse_params(params)?;
                 if !caller_acl.can_propose(&p.domain) {
                     return Err((
                         -32003,
@@ -565,6 +575,12 @@ impl DaemonState {
                         ),
                     ));
                 }
+                if p.gate_status == Some(CortexGateStatus::DraftFailedGate) {
+                    return Err((
+                        -32004,
+                        "rule slice has gate_status=draft_failed_gate (Boundary 3)".to_string(),
+                    ));
+                }
                 if !caller_acl.direct_review_write {
                     for field in [p.label.as_str(), p.slice_yaml.as_str()] {
                         if let ScreenVerdict::Blocked { reason } = screen_proposal(field) {
@@ -572,6 +588,33 @@ impl DaemonState {
                                 -32004,
                                 format!("rule slice blocked by safety screen: {reason}"),
                             ));
+                        }
+                    }
+                }
+                // Server-side 7-check compile gate when Cortex is installed and caller is not already `agent:cortex`.
+                if principal.as_actor_str() != "agent:cortex" {
+                    if let Ok(Some(outcome)) = cortex_companion::check_rule_slice_gate(
+                        Some(&self.endpoint),
+                        &p.slice_yaml,
+                        p.support_sets_yaml.as_deref(),
+                    ) {
+                        if outcome.gate_status == CortexGateStatus::DraftFailedGate {
+                            return Err((
+                                -32004,
+                                format!(
+                                    "rule slice rejected by Cortex 7-check compile gate: {:?}",
+                                    outcome.findings
+                                ),
+                            ));
+                        }
+                        if p.gate_status.is_none() || !caller_acl.direct_review_write {
+                            p.gate_status = Some(CortexGateStatus::CompiledUnreviewed);
+                        }
+                        if p.head_slugs.is_empty() && !outcome.head_slugs.is_empty() {
+                            p.head_slugs = outcome.head_slugs;
+                        }
+                        if p.input_slugs.is_empty() && !outcome.input_slugs.is_empty() {
+                            p.input_slugs = outcome.input_slugs;
                         }
                     }
                 }
@@ -590,7 +633,7 @@ impl DaemonState {
                     "rule_id": rule_id,
                     "claim_id": claim_id,
                     "status": if caller_acl.direct_review_write
-                        && p.gate_status == Some(tangthu_types::CortexGateStatus::CompiledVerified)
+                        && p.gate_status == Some(CortexGateStatus::CompiledVerified)
                     {
                         "reviewed"
                     } else {
@@ -701,6 +744,35 @@ impl DaemonState {
                     });
                 }
                 to_val(rep)
+            }
+            "tangthu.cortex_status" => to_val(cortex_companion::cortex_status()),
+            "tangthu.cortex_install" => {
+                if !caller_acl.direct_review_write {
+                    return Err((
+                        -32003,
+                        "owner_ui required to install or update Cortex companion".to_string(),
+                    ));
+                }
+                let res = cortex_companion::install_cortex().map_err(|e| (-32000, e))?;
+                to_val(res)
+            }
+            "tangthu.consult_cortex" => {
+                let p: ConsultCortexRequest = parse_params(params)?;
+                let allowed = acls.effective_read_domains(principal, &[]);
+                let (verified, unreviewed) = {
+                    let engine = self.lock_engine()?;
+                    engine
+                        .list_cortex_rule_slices(allowed.as_ref(), p.as_of_time_ms)
+                        .map_err(|e| (-32000, e.to_string()))?
+                };
+                let ans = cortex_companion::consult_cortex(
+                    Some(&self.endpoint),
+                    &p,
+                    &verified,
+                    &unreviewed,
+                )
+                .map_err(|e| (-32002, e))?;
+                Ok(ans)
             }
             other => Err((-32601, format!("method not found: {other}"))),
         }

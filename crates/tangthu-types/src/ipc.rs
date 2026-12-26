@@ -10,7 +10,7 @@ use crate::rpc::{DaemonEventDto, RpcRequest, RpcResponse};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use thiserror::Error;
 
@@ -31,18 +31,201 @@ pub enum IpcError {
     MissingResult,
 }
 
-/// Computes the deterministic per-user, per-vault local IPC endpoint path.
-pub fn default_endpoint(vault_root: &Path) -> String {
-    let canonical = vault_root
-        .canonicalize()
-        .unwrap_or_else(|_| vault_root.to_path_buf());
-    let norm = canonical.to_string_lossy().to_lowercase();
+fn normalized_path_for_hash(path: &Path) -> String {
+    if let Ok(canon) = path.canonicalize() {
+        return canon.to_string_lossy().to_lowercase();
+    }
+    let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    #[cfg(windows)]
+    {
+        let mut s = abs.to_string_lossy().replace('/', "\\");
+        while s.len() > 3 && s.ends_with('\\') {
+            s.pop();
+        }
+        if !s.starts_with("\\\\") {
+            s = format!(r"\\?\{s}");
+        }
+        s.to_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        let mut s = abs.to_string_lossy().into_owned();
+        while s.len() > 1 && s.ends_with('/') {
+            s.pop();
+        }
+        s.to_lowercase()
+    }
+}
+
+fn short_endpoint_hash(path: &Path) -> String {
+    let norm = normalized_path_for_hash(path);
     let user = std::env::var("USERNAME")
         .or_else(|_| std::env::var("USER"))
         .unwrap_or_else(|_| "user".to_string());
     let digest = sha256_bytes(format!("{user}::{norm}").as_bytes());
     let hex = hex_encode_32(&digest);
-    let short = &hex[..16];
+    hex[..16].to_string()
+}
+
+/// Canonical per-user default Tàng thư vault directory (`TANGTHU_VAULT` env override, else
+/// `%LOCALAPPDATA%\tangthu\vault` on Windows, `~/Library/Application Support/tangthu/vault`
+/// on macOS, `$XDG_DATA_HOME/tangthu/vault` or `~/.local/share/tangthu/vault` on Linux).
+pub fn default_vault_dir() -> PathBuf {
+    if let Ok(v) = std::env::var("TANGTHU_VAULT") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let trimmed = local.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join("tangthu").join("vault");
+            }
+        }
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            let trimmed = profile.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed)
+                    .join("AppData")
+                    .join("Local")
+                    .join("tangthu")
+                    .join("vault");
+            }
+        }
+        PathBuf::from(r"C:\tangthu\vault")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("tangthu")
+                .join("vault");
+        }
+        PathBuf::from("/tmp/tangthu/vault")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+            let trimmed = xdg.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join("tangthu").join("vault");
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("tangthu")
+                .join("vault");
+        }
+        PathBuf::from("/tmp/tangthu/vault")
+    }
+}
+
+/// Canonical per-user binary install directory for Tàng thư (`%LOCALAPPDATA%\TangThu` on Windows).
+pub fn canonical_tangthu_bin_dir() -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let trimmed = local.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join("TangThu");
+            }
+        }
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            let trimmed = profile.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed)
+                    .join("AppData")
+                    .join("Local")
+                    .join("TangThu");
+            }
+        }
+        PathBuf::from(r"C:\TangThu")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("TangThu")
+                .join("bin");
+        }
+        PathBuf::from("/usr/local/bin")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home).join(".local").join("bin");
+        }
+        PathBuf::from("/usr/local/bin")
+    }
+}
+
+/// Canonical per-user Cortex home directory matching `cortex_daemon::ipc::canonical_cortex_home`.
+pub fn canonical_cortex_home() -> PathBuf {
+    if let Ok(v) = std::env::var("CORTEX_HOME") {
+        let trimmed = v.trim();
+        if !trimmed.is_empty() {
+            return PathBuf::from(trimmed);
+        }
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let trimmed = local.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join("Cortex");
+            }
+        }
+        if let Ok(profile) = std::env::var("USERPROFILE") {
+            let trimmed = profile.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed)
+                    .join("AppData")
+                    .join("Local")
+                    .join("Cortex");
+            }
+        }
+        PathBuf::from(r"C:\Cortex")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("Cortex");
+        }
+        PathBuf::from("/tmp/cortex")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+            let trimmed = xdg.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed).join("cortex");
+            }
+        }
+        if let Ok(home) = std::env::var("HOME") {
+            return PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("cortex");
+        }
+        PathBuf::from("/tmp/cortex")
+    }
+}
+
+/// Computes the deterministic per-user, per-vault local IPC endpoint path.
+pub fn default_endpoint(vault_root: &Path) -> String {
+    let short = short_endpoint_hash(vault_root);
 
     #[cfg(windows)]
     {
@@ -55,6 +238,34 @@ pub fn default_endpoint(vault_root: &Path) -> String {
             .to_string_lossy()
             .into_owned()
     }
+}
+
+/// Deterministic `cortex-daemon` endpoint matching `cortex_daemon::ipc::default_cortex_endpoint`.
+pub fn default_cortex_endpoint(root: &Path) -> String {
+    let short = short_endpoint_hash(root);
+
+    #[cfg(windows)]
+    {
+        format!(r"\\.\pipe\cortex-{short}")
+    }
+    #[cfg(unix)]
+    {
+        std::env::temp_dir()
+            .join(format!("cortex-{short}.sock"))
+            .to_string_lossy()
+            .into_owned()
+    }
+}
+
+/// Canonical per-user singleton Cortex endpoint matching `cortex_daemon::ipc::default_user_cortex_endpoint`.
+pub fn default_user_cortex_endpoint() -> String {
+    if let Ok(ep) = std::env::var("CORTEX_ENDPOINT") {
+        let trimmed = ep.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    default_cortex_endpoint(&canonical_cortex_home())
 }
 
 /// Writes one length-delimited frame (`u32` LE + payload).

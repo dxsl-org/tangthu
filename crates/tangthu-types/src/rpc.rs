@@ -56,9 +56,21 @@ impl RpcResponse {
     }
 }
 
+pub const TANGTHU_IPC_API_VERSION: u32 = 1;
+
+fn default_ipc_api_version() -> u32 {
+    TANGTHU_IPC_API_VERSION
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct VaultStatusDto {
     pub version: String,
+    #[serde(default = "default_ipc_api_version")]
+    pub ipc_api_version: u32,
     pub vault_root: String,
     pub endpoint: String,
     pub latest_tx: TxId,
@@ -501,6 +513,8 @@ pub struct ProposeRuleSliceRequest {
     pub label: String,
     pub slice_yaml: String,
     #[serde(default)]
+    pub support_sets_yaml: Option<String>,
+    #[serde(default)]
     pub gate_status: Option<CortexGateStatus>,
     #[serde(default)]
     pub validity: Validity,
@@ -512,6 +526,45 @@ pub struct ProposeRuleSliceRequest {
     pub support_unit_ids: Vec<ObjectId>,
     #[serde(default)]
     pub source_uri: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct CortexCompanionStatusDto {
+    pub installed: bool,
+    pub running: bool,
+    pub binary_path: Option<String>,
+    pub endpoint: String,
+    pub version: Option<String>,
+    pub ipc_api_version: Option<u32>,
+    pub verified_rule_count: usize,
+    pub unreviewed_rule_count: usize,
+    #[serde(default)]
+    pub bases: Vec<String>,
+    pub license_notice: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CortexInstallResultDto {
+    pub installed: bool,
+    pub version: String,
+    pub binary_path: String,
+    pub sha256: String,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ConsultCortexRequest {
+    #[serde(default)]
+    pub base_id: Option<String>,
+    pub goal: String,
+    #[serde(default)]
+    pub facts: Value,
+    #[serde(default = "default_true")]
+    pub require_verified: bool,
+    #[serde(default)]
+    pub with_cases: bool,
+    #[serde(default)]
+    pub as_of_time_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

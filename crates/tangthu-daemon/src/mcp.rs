@@ -10,8 +10,8 @@ use std::io::{BufRead, Write};
 use std::sync::Arc;
 use tangthu_types::ipc::StdIpcClient;
 use tangthu_types::rpc::{
-    ContextRequest, ProposeClaimRequest, ProposeConceptRequest, ProposeRuleSliceRequest,
-    ProposeSkillRequest, ReadNoteRequest, RpcRequest, SearchRequest,
+    ConsultCortexRequest, ContextRequest, ProposeClaimRequest, ProposeConceptRequest,
+    ProposeRuleSliceRequest, ProposeSkillRequest, ReadNoteRequest, RpcRequest, SearchRequest,
 };
 use tangthu_types::{AgentPrincipal, ObjectId};
 
@@ -23,7 +23,12 @@ pub enum McpBackend {
 }
 
 impl McpBackend {
-    fn invoke(&self, method: &str, params: Value, principal: &AgentPrincipal) -> Result<Value, String> {
+    fn invoke(
+        &self,
+        method: &str,
+        params: Value,
+        principal: &AgentPrincipal,
+    ) -> Result<Value, String> {
         match self {
             Self::Local(state) => {
                 let resp = state.dispatch(RpcRequest {
@@ -156,6 +161,21 @@ pub fn mcp_tools_catalog() -> Value {
                     },
                     "required": ["slug", "domain", "label", "slice_yaml"]
                 }
+            },
+            {
+                "name": "tangthu_consult_cortex",
+                "description": "Evaluates a normative goal via the optional Cortex Thinking Engine companion using 3-valued case-splitting (enforcing D-30 require_verified=true by default).",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "base_id": { "type": "string" },
+                        "goal": { "type": "string" },
+                        "facts": { "type": "object" },
+                        "require_verified": { "type": "boolean" },
+                        "with_cases": { "type": "boolean" }
+                    },
+                    "required": ["goal"]
+                }
             }
         ]
     })
@@ -201,7 +221,10 @@ pub fn handle_mcp_message(
         "tools/list" => Ok(mcp_tools_catalog()),
         "tools/call" => {
             let tool_name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             match execute_tool_call(tool_name, args, backend, principal) {
                 Ok(payload) => {
                     let pretty = serde_json::to_string_pretty(&payload).unwrap_or_default();
@@ -236,7 +259,11 @@ fn execute_tool_call(
     match name {
         "tangthu_search" => {
             let req: SearchRequest = serde_json::from_value(args).map_err(|e| e.to_string())?;
-            backend.invoke("tangthu.search", serde_json::to_value(req).unwrap(), principal)
+            backend.invoke(
+                "tangthu.search",
+                serde_json::to_value(req).unwrap(),
+                principal,
+            )
         }
         "tangthu_get_context" => {
             let req: ContextRequest = serde_json::from_value(args).map_err(|e| e.to_string())?;
@@ -258,7 +285,11 @@ fn execute_tool_call(
                 .and_then(Value::as_str)
                 .map(ToString::to_string);
             let req = ReadNoteRequest { id, rel_path };
-            backend.invoke("tangthu.read_note", serde_json::to_value(req).unwrap(), principal)
+            backend.invoke(
+                "tangthu.read_note",
+                serde_json::to_value(req).unwrap(),
+                principal,
+            )
         }
         "tangthu_propose_claim" => {
             let req: ProposeClaimRequest =
@@ -292,6 +323,15 @@ fn execute_tool_call(
                 serde_json::from_value(args).map_err(|e| e.to_string())?;
             backend.invoke(
                 "tangthu.propose_rule_slice",
+                serde_json::to_value(req).unwrap(),
+                principal,
+            )
+        }
+        "tangthu_consult_cortex" => {
+            let req: ConsultCortexRequest =
+                serde_json::from_value(args).map_err(|e| e.to_string())?;
+            backend.invoke(
+                "tangthu.consult_cortex",
                 serde_json::to_value(req).unwrap(),
                 principal,
             )

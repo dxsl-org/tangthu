@@ -252,7 +252,13 @@ mod tests {
         assert_eq!(rep2.retracted_claim_count, 0);
 
         // Unrelated node survived intact
-        assert!(engine.ledger().get_node(other_ent).unwrap().unwrap().archived_tx.is_none());
+        assert!(engine
+            .ledger()
+            .get_node(other_ent)
+            .unwrap()
+            .unwrap()
+            .archived_tx
+            .is_none());
 
         // URI-boundary safety: forgetting `conv-1` must NOT retract `conv-10`
         let p1 = ProvenanceUri::new("haily://conversation/conv-1/msg-1");
@@ -263,7 +269,13 @@ mod tests {
             .unwrap();
         let n1 = engine
             .ledger()
-            .upsert_node(ObjectId::new_v7(), meta::ENTITY, meta::DOMAIN_GENERAL, Some("c1"), t1)
+            .upsert_node(
+                ObjectId::new_v7(),
+                meta::ENTITY,
+                meta::DOMAIN_GENERAL,
+                Some("c1"),
+                t1,
+            )
             .unwrap();
         let h1 = engine.ledger().put_text("Tin nhắn conv 1").unwrap();
         engine
@@ -289,7 +301,13 @@ mod tests {
             .unwrap();
         let n10 = engine
             .ledger()
-            .upsert_node(ObjectId::new_v7(), meta::ENTITY, meta::DOMAIN_GENERAL, Some("c10"), t10)
+            .upsert_node(
+                ObjectId::new_v7(),
+                meta::ENTITY,
+                meta::DOMAIN_GENERAL,
+                Some("c10"),
+                t10,
+            )
             .unwrap();
         let h10 = engine.ledger().put_text("Tin nhắn conv 10").unwrap();
         engine
@@ -313,8 +331,20 @@ mod tests {
             .forget_source_prefix("haily://conversation/conv-1", "owner_ui")
             .unwrap();
         assert_eq!(rep_b.retracted_claim_count, 1);
-        assert!(engine.ledger().get_node(n1).unwrap().unwrap().archived_tx.is_some());
-        assert!(engine.ledger().get_node(n10).unwrap().unwrap().archived_tx.is_none());
+        assert!(engine
+            .ledger()
+            .get_node(n1)
+            .unwrap()
+            .unwrap()
+            .archived_tx
+            .is_some());
+        assert!(engine
+            .ledger()
+            .get_node(n10)
+            .unwrap()
+            .unwrap()
+            .archived_tx
+            .is_none());
     }
 
     #[test]
@@ -359,9 +389,8 @@ mod tests {
             )
             .unwrap();
         let inbox = engine.list_inbox().unwrap();
-        assert!(inbox
-            .iter()
-            .any(|i| i.claim_id == claim_id && i.gate_status == Some(CortexGateStatus::CompiledUnreviewed)));
+        assert!(inbox.iter().any(|i| i.claim_id == claim_id
+            && i.gate_status == Some(CortexGateStatus::CompiledUnreviewed)));
 
         assert!(engine
             .review_inbox_item(claim_id, true, "owner_ui", Some("Approved"))
@@ -457,7 +486,11 @@ mod tests {
         assert_eq!(inbox.len(), 1);
         assert_eq!(inbox[0].claim_id, draft_claim);
         // Pure-Draft concept must NOT leak into reviewed list_concepts yet
-        assert!(!engine.list_concepts(None).unwrap().iter().any(|c| c.id == cid));
+        assert!(!engine
+            .list_concepts(None)
+            .unwrap()
+            .iter()
+            .any(|c| c.id == cid));
 
         assert!(engine
             .review_inbox_item(draft_claim, true, "owner_ui", None)
@@ -525,7 +558,9 @@ mod tests {
             )
             .unwrap();
         assert!(engine.list_skills(None).unwrap().is_empty());
-        assert!(engine.review_inbox_item(skill_claim, true, "owner_ui", None).unwrap());
+        assert!(engine
+            .review_inbox_item(skill_claim, true, "owner_ui", None)
+            .unwrap());
         assert_eq!(engine.list_skills(None).unwrap().len(), 1);
 
         // `draft_failed_gate` MUST be rejected
@@ -536,6 +571,7 @@ mod tests {
                     domain: "work".to_string(),
                     label: "Luật trượt kiểm".to_string(),
                     slice_yaml: "rule: invalid".to_string(),
+                    support_sets_yaml: None,
                     gate_status: Some(CortexGateStatus::DraftFailedGate),
                     validity: Validity::UNBOUNDED,
                     head_slugs: vec![],
@@ -556,6 +592,7 @@ mod tests {
                     domain: "work".to_string(),
                     label: "Điều 15 Phạt trễ hạn".to_string(),
                     slice_yaml: "head: phat\nwhen:\n  ge: [ngay_tre, 7]\nvalue: 0.05\n".to_string(),
+                    support_sets_yaml: None,
                     gate_status: Some(CortexGateStatus::CompiledUnreviewed),
                     validity: Validity::UNBOUNDED,
                     head_slugs: vec!["phat".to_string()],
@@ -572,13 +609,17 @@ mod tests {
         assert!(ctx_before.verified_rule_slices.is_empty());
         assert_eq!(ctx_before.unreviewed_rule_slices.len(), 1);
 
-        assert!(engine.review_inbox_item(rule_claim, true, "owner_ui", None).unwrap());
+        assert!(engine
+            .review_inbox_item(rule_claim, true, "owner_ui", None)
+            .unwrap());
         let ctx_after = engine.get_context("hợp đồng", &[], None, 1, None).unwrap();
         assert_eq!(ctx_after.verified_rule_slices.len(), 1);
         assert!(ctx_after.unreviewed_rule_slices.is_empty());
 
         // 5. Deleting note removes its claims & prunes dead vectors; 5-table invariant still holds
-        let removed = engine.remove_deleted_note("hop-dong.md", "sync:fs").unwrap();
+        let removed = engine
+            .remove_deleted_note("hop-dong.md", "sync:fs")
+            .unwrap();
         assert!(removed.retracted_claim_count > 0);
 
         // 6. Reified Claim Disputes (`meta:disputes`), Persisted Stage 3 Datalog Rules & `retract_objects`
@@ -636,7 +677,12 @@ mod tests {
             .retracted_tx
             .is_some());
         assert_eq!(
-            engine.ledger().get_claim(challenger).unwrap().unwrap().status,
+            engine
+                .ledger()
+                .get_claim(challenger)
+                .unwrap()
+                .unwrap()
+                .status,
             ClaimStatus::Reviewed
         );
 

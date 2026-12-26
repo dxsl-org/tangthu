@@ -2,6 +2,7 @@
 //! (0 WebView2, 0 Chromium, `#![forbid(unsafe_code)]`, links only `tangthu-types` + Lipos).
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bridge;
 mod graph_paint;
@@ -40,16 +41,15 @@ pub fn build_shell() -> (TangthuShell, MarkdownSource) {
     let md_source = MarkdownSource::new(
         "# Chào mừng đến với Tàng thư\n\nGõ **Markdown**, dùng `[[khái niệm]]` để liên kết và nhấn **Ctrl+K** để tìm nhanh.",
     );
-    let md_preview = ScrollArea::new(
-        Markdown::from_source(&md_source).highlighter(ui_logic::highlight_code),
-    );
+    let md_preview =
+        ScrollArea::new(Markdown::from_source(&md_source).highlighter(ui_logic::highlight_code));
     ui.set_children([md_preview.into_node()]);
     (ui, md_source)
 }
 
 fn parse_cli_args() -> (PathBuf, Option<ObjectId>) {
     let mut args = std::env::args().skip(1);
-    let mut vault = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let mut vault = tangthu_types::ipc::default_vault_dir();
     let mut focus = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -60,7 +60,8 @@ fn parse_cli_args() -> (PathBuf, Option<ObjectId>) {
             }
             "--focus" => {
                 if let Some(uri) = args.next() {
-                    focus = ObjectId::from_tangthu_uri(&uri).or_else(|| ObjectId::from_hex(&uri).ok());
+                    focus =
+                        ObjectId::from_tangthu_uri(&uri).or_else(|| ObjectId::from_hex(&uri).ok());
                 }
             }
             other if other.starts_with("tangthu://object/") => {
@@ -75,22 +76,26 @@ fn parse_cli_args() -> (PathBuf, Option<ObjectId>) {
 fn main() {
     let (vault_root, initial_focus) = parse_cli_args();
 
-    let res = lipos_winit::run_app("Tàng thư — Ontology Second Brain", (1280, 800), move |renderer| {
-        let (ui, md_source) = build_shell();
-        let palette = ui.dark_mode.map(|&dark| {
-            if dark {
-                SystemPalette::Dark
-            } else {
-                SystemPalette::Light
-            }
-        });
-        let mut app = App::new(ui.clone(), renderer);
-        app.set_design(lipos_designs::native_design());
-        app.follow_palette(palette);
-        register_vietnamese_fallback(&mut app);
-        bridge::wire_ipc_bridge(&mut app, &ui, md_source, vault_root, initial_focus);
-        app
-    });
+    let res = lipos_winit::run_app(
+        "Tàng thư — Ontology Second Brain",
+        (1280, 800),
+        move |renderer| {
+            let (ui, md_source) = build_shell();
+            let palette = ui.dark_mode.map(|&dark| {
+                if dark {
+                    SystemPalette::Dark
+                } else {
+                    SystemPalette::Light
+                }
+            });
+            let mut app = App::new(ui.clone(), renderer);
+            app.set_design(lipos_designs::native_design());
+            app.follow_palette(palette);
+            register_vietnamese_fallback(&mut app);
+            bridge::wire_ipc_bridge(&mut app, &ui, md_source, vault_root, initial_focus);
+            app
+        },
+    );
 
     if let Err(err) = res {
         eprintln!("tangthu-app error: {err}");
@@ -213,7 +218,10 @@ mod tests {
                 break;
             }
         }
-        assert!(hit_any, "graph canvas should register clickable node pill hit boxes");
+        assert!(
+            hit_any,
+            "graph canvas should register clickable node pill hit boxes"
+        );
 
         // Toggle Ctrl+K Omni-Palette state
         ui.dark_mode.set(false);
@@ -228,7 +236,10 @@ mod tests {
             ui_logic::apply_wikilink_completion("Xem [[cong", "cong-nghe"),
             "Xem [[cong-nghe]]"
         );
-        assert_eq!(ui_logic::active_wikilink_prefix("Đã đóng [[cong-nghe]]"), None);
+        assert_eq!(
+            ui_logic::active_wikilink_prefix("Đã đóng [[cong-nghe]]"),
+            None
+        );
 
         // Verify PDF page RGBA rasterization produces expected BGRA texture size
         let bmp = pdf_raster::render_page_preview("Luật Lao động", 2, 10, "# Điều 15\nMức phạt 5%");

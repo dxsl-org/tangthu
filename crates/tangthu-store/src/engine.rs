@@ -65,12 +65,16 @@ impl VaultEngine {
 
         let ledger = Ledger::open(&layout.ledger_db_path())?;
         let mmap_graph = if layout.graph_csr_arrow_path().exists() {
-            MmapCsrGraph::open(&layout.graph_csr_arrow_path()).ok().map(Arc::new)
+            MmapCsrGraph::open(&layout.graph_csr_arrow_path())
+                .ok()
+                .map(Arc::new)
         } else {
             None
         };
         let doc_vectors = if layout.doc_vectors_arrow_path().exists() {
-            MmapVectorIndex::open(&layout.doc_vectors_arrow_path()).ok().map(Arc::new)
+            MmapVectorIndex::open(&layout.doc_vectors_arrow_path())
+                .ok()
+                .map(Arc::new)
         } else {
             None
         };
@@ -139,6 +143,7 @@ impl VaultEngine {
         let drafts = self.ledger.list_draft_claims()?;
         Ok(VaultStatusDto {
             version: env!("CARGO_PKG_VERSION").to_string(),
+            ipc_api_version: tangthu_types::rpc::TANGTHU_IPC_API_VERSION,
             vault_root: self.layout.root().display().to_string(),
             endpoint: endpoint.to_string(),
             latest_tx: self.ledger.latest_tx_id()?,
@@ -286,7 +291,10 @@ impl VaultEngine {
         let mut doc_meta = Vec::new();
 
         for n in &nodes {
-            if n.kind_id == meta::CONCEPT || n.kind_id == meta::ENTITY || n.kind_id == meta::DOCUMENT {
+            if n.kind_id == meta::CONCEPT
+                || n.kind_id == meta::ENTITY
+                || n.kind_id == meta::DOCUMENT
+            {
                 let label = self.node_display_label(n.id)?;
                 let gloss = self
                     .ledger
@@ -380,7 +388,10 @@ impl VaultEngine {
     }
 
     /// Deduplicating upsert into `concept_vectors.arrow` by `item_id`, pruning archived nodes.
-    pub fn upsert_concept_vectors(&mut self, mut replacements: Vec<VectorRow>) -> Result<(), StoreError> {
+    pub fn upsert_concept_vectors(
+        &mut self,
+        mut replacements: Vec<VectorRow>,
+    ) -> Result<(), StoreError> {
         if replacements.is_empty() {
             return Ok(());
         }
@@ -487,9 +498,9 @@ impl VaultEngine {
         actor: &str,
         source_uri: &ProvenanceUri,
     ) -> Result<ObjectId, StoreError> {
-        let tx_id = self
-            .ledger
-            .begin_tx(actor, source_uri, meta::DOMAIN_CORE, Some("upsert_domain"))?;
+        let tx_id =
+            self.ledger
+                .begin_tx(actor, source_uri, meta::DOMAIN_CORE, Some("upsert_domain"))?;
         let dom_id = self.ledger.upsert_node(
             ObjectId::new_v7(),
             meta::DOMAIN,
@@ -608,16 +619,22 @@ impl VaultEngine {
                 .clone()
                 .unwrap_or_else(|| format!("tangthu://concept/{}/{}", req.domain, req.slug)),
         );
-        let tx_id = self.ledger.begin_tx(actor, &source, dom_id, Some("propose_concept"))?;
+        let tx_id = self
+            .ledger
+            .begin_tx(actor, &source, dom_id, Some("propose_concept"))?;
         let status = if direct_review {
             ClaimStatus::Reviewed
         } else {
             ClaimStatus::Draft
         };
         let slug = slugify(&req.slug);
-        let node_id =
-            self.ledger
-                .upsert_node(ObjectId::new_v7(), meta::CONCEPT, dom_id, Some(&slug), tx_id)?;
+        let node_id = self.ledger.upsert_node(
+            ObjectId::new_v7(),
+            meta::CONCEPT,
+            dom_id,
+            Some(&slug),
+            tx_id,
+        )?;
 
         // Determine next version number
         let prev_ver = self
@@ -720,7 +737,11 @@ impl VaultEngine {
             )?;
         }
 
-        if let Some(parent_slug) = req.parent_concept_slug.as_deref().filter(|s| !s.trim().is_empty()) {
+        if let Some(parent_slug) = req
+            .parent_concept_slug
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
             let p_slug = slugify(parent_slug);
             let parent_id = self.ledger.upsert_node(
                 ObjectId::new_v7(),
@@ -917,8 +938,7 @@ impl VaultEngine {
                     }
                 } else if c.predicate_id == meta::SUB_CONCEPT_OF {
                     if let ClaimValue::Ref(oid) = c.value {
-                        parent_concept_slug =
-                            self.ledger.get_node(oid)?.and_then(|x| x.slug);
+                        parent_concept_slug = self.ledger.get_node(oid)?.and_then(|x| x.slug);
                     }
                 } else if c.predicate_id == meta::DISJOINT_WITH {
                     if let ClaimValue::Ref(oid) = c.value {
@@ -1165,8 +1185,9 @@ impl VaultEngine {
                     continue;
                 }
             }
-            let Some(markdown_body) =
-                self.ledger.get_latest_text_prop(n.id, meta::PROP_SKILL_BODY)?
+            let Some(markdown_body) = self
+                .ledger
+                .get_latest_text_prop(n.id, meta::PROP_SKILL_BODY)?
             else {
                 continue;
             };
@@ -1217,9 +1238,9 @@ impl VaultEngine {
                 .clone()
                 .unwrap_or_else(|| format!("cortex://rule/{}/{}", req.domain, slug)),
         );
-        let tx_id = self
-            .ledger
-            .begin_tx(actor, &source, dom_id, Some("propose_cortex_rule_slice"))?;
+        let tx_id =
+            self.ledger
+                .begin_tx(actor, &source, dom_id, Some("propose_cortex_rule_slice"))?;
 
         // Boundary 3 (D-30 / D-37): only explicit owner review mints `CompiledVerified` + `Reviewed`.
         let (status, effective_gate) =
@@ -1539,13 +1560,10 @@ impl VaultEngine {
         let subj_id =
             self.resolve_or_create_slug_node(&req.subject_slug, meta::ENTITY, dom_id, tx_id)?;
         let pred_id = self.resolve_predicate_slug(&req.predicate_slug, dom_id, tx_id)?;
-        let value = if let Some(obj_slug) = req
-            .object_slug
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
+        let value = if let Some(obj_slug) =
+            req.object_slug.as_deref().filter(|s| !s.trim().is_empty())
         {
-            let obj_id =
-                self.resolve_or_create_slug_node(obj_slug, meta::ENTITY, dom_id, tx_id)?;
+            let obj_id = self.resolve_or_create_slug_node(obj_slug, meta::ENTITY, dom_id, tx_id)?;
             ClaimValue::Ref(obj_id)
         } else {
             let txt = req.text_value.as_deref().unwrap_or("");
@@ -1630,7 +1648,9 @@ impl VaultEngine {
         let Some(challenger) = self.ledger.get_claim(req.disputing_claim_id)? else {
             return Ok(false);
         };
-        let sub_claims = self.ledger.list_claims_for_subject(req.disputing_claim_id)?;
+        let sub_claims = self
+            .ledger
+            .list_claims_for_subject(req.disputing_claim_id)?;
         let mut dispute_link_ids = Vec::new();
         let mut target_claim_ids = Vec::new();
         for sc in sub_claims {
@@ -1657,7 +1677,8 @@ impl VaultEngine {
 
         for link_id in dispute_link_ids {
             if self.ledger.retract_claim(link_id, tx_id)? {
-                self.delta.retract_claim(self.mmap_graph.as_deref(), link_id);
+                self.delta
+                    .retract_claim(self.mmap_graph.as_deref(), link_id);
             }
         }
 
@@ -1775,7 +1796,10 @@ impl VaultEngine {
                     continue;
                 }
             }
-            let Some(program) = self.ledger.get_latest_text_prop(n.id, meta::PROP_RULE_AST)? else {
+            let Some(program) = self
+                .ledger
+                .get_latest_text_prop(n.id, meta::PROP_RULE_AST)?
+            else {
                 continue;
             };
             let label = self.node_display_label(n.id)?;
@@ -1841,7 +1865,10 @@ impl VaultEngine {
         })
     }
 
-    pub fn get_concept_history(&self, concept_id: ObjectId) -> Result<Vec<ConceptVersionDto>, StoreError> {
+    pub fn get_concept_history(
+        &self,
+        concept_id: ObjectId,
+    ) -> Result<Vec<ConceptVersionDto>, StoreError> {
         let claims = self.ledger.list_claims_for_subject(concept_id)?;
         let mut versions = Vec::new();
         let mut idx = 1i64;
@@ -1883,17 +1910,22 @@ impl VaultEngine {
                 .clone()
                 .unwrap_or_else(|| format!("tangthu://claim/{actor}")),
         );
-        let tx_id = self.ledger.begin_tx(actor, &source, dom_id, Some("propose_claim"))?;
+        let tx_id = self
+            .ledger
+            .begin_tx(actor, &source, dom_id, Some("propose_claim"))?;
         let status = if direct_review {
             ClaimStatus::Reviewed
         } else {
             ClaimStatus::Draft
         };
 
-        let subj_id = self.resolve_or_create_slug_node(&req.subject_slug, meta::ENTITY, dom_id, tx_id)?;
+        let subj_id =
+            self.resolve_or_create_slug_node(&req.subject_slug, meta::ENTITY, dom_id, tx_id)?;
         let pred_id = self.resolve_predicate_slug(&req.predicate_slug, dom_id, tx_id)?;
 
-        let value = if let Some(obj_slug) = req.object_slug.as_deref().filter(|s| !s.trim().is_empty()) {
+        let value = if let Some(obj_slug) =
+            req.object_slug.as_deref().filter(|s| !s.trim().is_empty())
+        {
             let obj_id = self.resolve_or_create_slug_node(obj_slug, meta::ENTITY, dom_id, tx_id)?;
             ClaimValue::Ref(obj_id)
         } else {
@@ -1990,10 +2022,9 @@ impl VaultEngine {
                 ClaimValue::Int(i) => i.to_string(),
                 ClaimValue::FloatBits(b) => format!("{:.4}", f64::from_bits(b)),
                 ClaimValue::Bool(b) => b.to_string(),
-                ClaimValue::TextHash(h) => truncate_snippet(
-                    &self.ledger.get_text(&h)?.unwrap_or_default(),
-                    140,
-                ),
+                ClaimValue::TextHash(h) => {
+                    truncate_snippet(&self.ledger.get_text(&h)?.unwrap_or_default(), 140)
+                }
             };
             let gate_status = self
                 .ledger
@@ -2038,7 +2069,9 @@ impl VaultEngine {
             meta::DOMAIN_CORE,
             note,
         )?;
-        let affected = self.ledger.review_proposal_bundle(claim_id, approve, tx_id)?;
+        let affected = self
+            .ledger
+            .review_proposal_bundle(claim_id, approve, tx_id)?;
         if affected.is_empty() {
             return Ok(false);
         }
@@ -2158,9 +2191,12 @@ impl VaultEngine {
             self.delta.retract_claim(self.mmap_graph.as_deref(), cid);
         }
 
-        let tx_id = self
-            .ledger
-            .begin_tx(actor, &source_uri, dom_id, Some(&format!("Sync note {rel_path}")))?;
+        let tx_id = self.ledger.begin_tx(
+            actor,
+            &source_uri,
+            dom_id,
+            Some(&format!("Sync note {rel_path}")),
+        )?;
 
         let note_slug = slugify(
             Path::new(rel_path)
@@ -2169,13 +2205,9 @@ impl VaultEngine {
                 .unwrap_or("note"),
         );
         let desired_id = parsed.frontmatter.id.unwrap_or_else(ObjectId::new_v7);
-        let note_id = self.ledger.upsert_node(
-            desired_id,
-            meta::DOCUMENT,
-            dom_id,
-            Some(&note_slug),
-            tx_id,
-        )?;
+        let note_id =
+            self.ledger
+                .upsert_node(desired_id, meta::DOCUMENT, dom_id, Some(&note_slug), tx_id)?;
 
         let title = infer_note_title(&parsed.frontmatter, &parsed.body, rel_path);
         let title_h = self.ledger.put_text(&title)?;
@@ -2307,13 +2339,9 @@ impl VaultEngine {
                 .ledger
                 .find_node_by_slug(dom_id, &c_slug)?
                 .unwrap_or(ObjectId::new_v7());
-            let resolved_target = self.ledger.upsert_node(
-                target_id,
-                meta::CONCEPT,
-                dom_id,
-                Some(&c_slug),
-                tx_id,
-            )?;
+            let resolved_target =
+                self.ledger
+                    .upsert_node(target_id, meta::CONCEPT, dom_id, Some(&c_slug), tx_id)?;
             if linked_targets.insert(resolved_target) {
                 let cid = self.ledger.assert_claim(
                     tx_id,
@@ -2370,8 +2398,16 @@ impl VaultEngine {
         Ok(None)
     }
 
-    pub fn write_note(&mut self, req: &WriteNoteRequest, actor: &str) -> Result<NoteDetailDto, StoreError> {
-        let safe_rel = req.rel_path.trim().trim_start_matches('/').replace('\\', "/");
+    pub fn write_note(
+        &mut self,
+        req: &WriteNoteRequest,
+        actor: &str,
+    ) -> Result<NoteDetailDto, StoreError> {
+        let safe_rel = req
+            .rel_path
+            .trim()
+            .trim_start_matches('/')
+            .replace('\\', "/");
         let rel_path = if safe_rel.ends_with(".md") {
             safe_rel
         } else {
@@ -2400,7 +2436,10 @@ impl VaultEngine {
         let view = self.graph_view();
         let mut out = Vec::new();
         for d in docs {
-            let Some(rel_path) = self.ledger.get_latest_text_prop(d.id, meta::PROP_FILE_PATH)? else {
+            let Some(rel_path) = self
+                .ledger
+                .get_latest_text_prop(d.id, meta::PROP_FILE_PATH)?
+            else {
                 continue;
             };
             if !rel_path.ends_with(".md") || rel_path.starts_with("library/") {
@@ -2482,7 +2521,11 @@ impl VaultEngine {
         let (markdown, tags, concepts) = if disk_path.exists() {
             let raw = std::fs::read_to_string(&disk_path)?;
             let parsed = parse_markdown_note(&raw)?;
-            (parsed.body, parsed.frontmatter.tags, parsed.frontmatter.concepts)
+            (
+                parsed.body,
+                parsed.frontmatter.tags,
+                parsed.frontmatter.concepts,
+            )
         } else {
             let body = self
                 .ledger
@@ -2501,7 +2544,8 @@ impl VaultEngine {
                     if let Some(src_oid) = view.resolve_object(e.source) {
                         if seen_bl.insert(src_oid) {
                             if let Ok(Some(src_node)) = self.ledger.get_node(src_oid) {
-                                let src_dom = self.domain_slug_of(src_node.domain_id).unwrap_or_default();
+                                let src_dom =
+                                    self.domain_slug_of(src_node.domain_id).unwrap_or_default();
                                 let src_rp = self
                                     .ledger
                                     .get_latest_text_prop(src_oid, meta::PROP_FILE_PATH)
@@ -2550,7 +2594,10 @@ impl VaultEngine {
         // Remove library docs whose files were deleted from disk
         let existing_docs = self.ledger.list_nodes_by_kind(meta::DOCUMENT)?;
         for d in existing_docs {
-            if let Some(rp) = self.ledger.get_latest_text_prop(d.id, meta::PROP_FILE_PATH)? {
+            if let Some(rp) = self
+                .ledger
+                .get_latest_text_prop(d.id, meta::PROP_FILE_PATH)?
+            {
                 if let Some(rel) = rp.strip_prefix("library/") {
                     if !live_paths.contains(&rp) {
                         self.remove_deleted_library_file(rel, actor)?;
@@ -2580,8 +2627,7 @@ impl VaultEngine {
             return Ok(None);
         }
         let raw_bytes = std::fs::read(&full_path)?;
-        let content_hash =
-            tangthu_types::hex_encode_32(&tangthu_types::sha256_bytes(&raw_bytes));
+        let content_hash = tangthu_types::hex_encode_32(&tangthu_types::sha256_bytes(&raw_bytes));
         let stored_path = format!("library/{rel_path}");
 
         if let Some(existing_id) = self.find_document_by_file_path(&stored_path)? {
@@ -2763,7 +2809,10 @@ impl VaultEngine {
 
         let mut out = Vec::new();
         for d in docs {
-            let Some(rp) = self.ledger.get_latest_text_prop(d.id, meta::PROP_FILE_PATH)? else {
+            let Some(rp) = self
+                .ledger
+                .get_latest_text_prop(d.id, meta::PROP_FILE_PATH)?
+            else {
                 continue;
             };
             if !rp.starts_with("library/") {
@@ -2871,7 +2920,10 @@ impl VaultEngine {
         let ppr_ranked: Vec<ObjectId> = personalized_pagerank(&view, &seed_syms, &ppr_cfg)
             .into_iter()
             .filter_map(|(sym, _)| view.resolve_object(sym))
-            .filter(|&oid| self.node_domain_allowed(oid, allowed_domains).unwrap_or(false))
+            .filter(|&oid| {
+                self.node_domain_allowed(oid, allowed_domains)
+                    .unwrap_or(false)
+            })
             .take(top_k * 2)
             .collect();
 
@@ -3051,9 +3103,10 @@ impl VaultEngine {
                 if e.status != ClaimStatus::Reviewed || !e.validity.contains(ts) {
                     return;
                 }
-                if let (Some(dst), Some(pred)) =
-                    (view.resolve_object(e.target), view.resolve_object(e.predicate))
-                {
+                if let (Some(dst), Some(pred)) = (
+                    view.resolve_object(e.target),
+                    view.resolve_object(e.predicate),
+                ) {
                     if let Ok(Some(dn)) = self.graph_node_dto(dst) {
                         node_map.insert(dst, dn);
                         edges.push(GraphEdgeDto {
@@ -3080,9 +3133,10 @@ impl VaultEngine {
                 if e.status != ClaimStatus::Reviewed || !e.validity.contains(ts) {
                     return;
                 }
-                if let (Some(src), Some(pred)) =
-                    (view.resolve_object(e.source), view.resolve_object(e.predicate))
-                {
+                if let (Some(src), Some(pred)) = (
+                    view.resolve_object(e.source),
+                    view.resolve_object(e.predicate),
+                ) {
                     if let Ok(Some(sn)) = self.graph_node_dto(src) {
                         backlinks.push(sn.clone());
                         node_map.insert(src, sn);
@@ -3388,9 +3442,13 @@ impl VaultEngine {
         if let Some(existing) = self.ledger.find_node_by_slug(meta::DOMAIN_CORE, &slug)? {
             return Ok(existing);
         }
-        let oid =
-            self.ledger
-                .upsert_node(ObjectId::new_v7(), default_kind, dom_id, Some(&slug), tx_id)?;
+        let oid = self.ledger.upsert_node(
+            ObjectId::new_v7(),
+            default_kind,
+            dom_id,
+            Some(&slug),
+            tx_id,
+        )?;
         let lbl_h = self.ledger.put_text(raw)?;
         self.ledger.assert_claim(
             tx_id,

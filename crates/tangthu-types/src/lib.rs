@@ -15,7 +15,11 @@ pub use claims::{
 };
 pub use fold::{fold_vietnamese, hex_decode_32, hex_encode_32, sha256_bytes, slugify};
 pub use ids::{IdError, ObjectId, SymbolId, TxId};
-pub use ipc::{default_endpoint, read_frame_sync, write_frame_sync, IpcError, StdIpcClient};
+pub use ipc::{
+    canonical_cortex_home, canonical_tangthu_bin_dir, default_cortex_endpoint, default_endpoint,
+    default_user_cortex_endpoint, default_vault_dir, read_frame_sync, write_frame_sync, IpcError,
+    StdIpcClient,
+};
 
 #[cfg(test)]
 mod tests {
@@ -110,5 +114,17 @@ mod tests {
         assert!(!acl.can_read("health"));
         assert!(acl.can_propose("work.project_a"));
         assert!(!acl.can_propose("general"));
+    }
+
+    #[test]
+    fn endpoint_hash_matches_before_and_after_dir_creation() {
+        let base =
+            std::env::temp_dir().join(format!("tangthu-ep-test-{}", ObjectId::new_v7().to_hex()));
+        let target = base.join("not-created-yet").join("vault");
+        let before = default_endpoint(&target);
+        std::fs::create_dir_all(&target).unwrap();
+        let after = default_endpoint(&target);
+        let _ = std::fs::remove_dir_all(&base);
+        assert_eq!(before, after);
     }
 }

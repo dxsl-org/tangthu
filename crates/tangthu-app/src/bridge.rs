@@ -19,16 +19,16 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
-use tangthu_types::ipc::{default_endpoint, StdIpcClient};
+use tangthu_types::ipc::{canonical_tangthu_bin_dir, default_endpoint, StdIpcClient};
 use tangthu_types::rpc::{
-    ConceptSummaryDto, ConceptVersionDto, DaemonEventDto, DatalogQueryRequest,
-    DatalogQueryResultDto, DisputeClaimRequest, DomainDto, ExportConceptsYamlRequest,
-    ExportConceptsYamlResponse, ImportConceptsYamlRequest, ImportConceptsYamlResponse,
-    InboxItemDto, InspectObjectRequest, LibraryDocDto, NeighborhoodDto, NeighborsRequest,
-    NoteDetailDto, NoteSummaryDto, ObjectInspectionDto, ProposeConceptRequest, ReadNoteRequest,
-    ResolveDisputeRequest, ReviewDecisionRequest, SaveDatalogRuleRequest, SearchHitDto,
-    SearchRequest, SetAclRequest, StoredDatalogRuleDto, UpsertDomainRequest, VaultStatusDto,
-    WriteNoteRequest,
+    ConceptSummaryDto, ConceptVersionDto, CortexCompanionStatusDto, CortexInstallResultDto,
+    DaemonEventDto, DatalogQueryRequest, DatalogQueryResultDto, DisputeClaimRequest, DomainDto,
+    ExportConceptsYamlRequest, ExportConceptsYamlResponse, ImportConceptsYamlRequest,
+    ImportConceptsYamlResponse, InboxItemDto, InspectObjectRequest, LibraryDocDto, NeighborhoodDto,
+    NeighborsRequest, NoteDetailDto, NoteSummaryDto, ObjectInspectionDto, ProposeConceptRequest,
+    ReadNoteRequest, ResolveDisputeRequest, ReviewDecisionRequest, SaveDatalogRuleRequest,
+    SearchHitDto, SearchRequest, SetAclRequest, StoredDatalogRuleDto, UpsertDomainRequest,
+    VaultStatusDto, WriteNoteRequest,
 };
 use tangthu_types::{AgentPrincipal, DomainAcl, ObjectId};
 
@@ -46,19 +46,35 @@ pub enum RpcCommand {
     InspectFocus(ObjectId),
     ReadNote(ObjectId),
     WriteNote(WriteNoteRequest),
-    LoadNeighbors { center_id: ObjectId, as_of: Option<i64> },
-    RunDatalog { program: String, goal: String },
+    LoadNeighbors {
+        center_id: ObjectId,
+        as_of: Option<i64>,
+    },
+    RunDatalog {
+        program: String,
+        goal: String,
+    },
     SaveDatalogRule(SaveDatalogRuleRequest),
     UpsertDomain(UpsertDomainRequest),
-    LoadConceptHistory { id: ObjectId, label: String },
+    LoadConceptHistory {
+        id: ObjectId,
+        label: String,
+    },
     CreateConcept(ProposeConceptRequest),
     ExportConceptsYaml,
     ImportConceptsYaml(String),
     RescanLibrary,
-    ReviewInbox { claim_id: ObjectId, approve: bool },
-    ResolveDispute { disputing_claim_id: ObjectId, keep_challenger: bool },
+    ReviewInbox {
+        claim_id: ObjectId,
+        approve: bool,
+    },
+    ResolveDispute {
+        disputing_claim_id: ObjectId,
+        keep_challenger: bool,
+    },
     CreateDispute(DisputeClaimRequest),
     SaveAcl(DomainAcl),
+    InstallCortex,
 }
 
 pub enum UiUpdate {
@@ -72,7 +88,9 @@ pub enum UiUpdate {
         inbox: Vec<InboxItemDto>,
         acls: Vec<DomainAcl>,
         datalog_rules: Vec<StoredDatalogRuleDto>,
+        cortex: Box<CortexCompanionStatusDto>,
     },
+    CortexInstalled(Result<CortexInstallResultDto, String>),
     PaletteHits(Vec<SearchHitDto>),
     NoteLoaded(NoteDetailDto),
     NeighborsLoaded(NeighborhoodDto),
@@ -101,18 +119,28 @@ pub fn ensure_daemon_running(vault_root: &Path, endpoint: &str) {
         .ok()
         .and_then(|p| p.parent().map(|dir| dir.join(daemon_name)))
         .filter(|p| p.exists())
+        .or_else(|| {
+            let p = canonical_tangthu_bin_dir().join(daemon_name);
+            p.exists().then_some(p)
+        })
         .unwrap_or_else(|| PathBuf::from(daemon_name));
 
-    let _ = std::process::Command::new(candidate)
-        .arg("serve")
+    let mut cmd = std::process::Command::new(candidate);
+    cmd.arg("serve")
         .arg("--vault")
         .arg(vault_root)
         .arg("--endpoint")
         .arg(endpoint)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let _ = cmd.spawn();
 
     for _ in 0..20 {
         std::thread::sleep(Duration::from_millis(100));
@@ -626,6 +654,16 @@ pub fn wire_ui_callbacks(
         });
     }
     {
+        let ui_c = ui.clone();
+        let tx = cmd_tx.clone();
+        ui.on_cortex_install(move || {
+            ui_c.cortex_busy.set(true);
+            ui_c.cortex_status_text
+                .set("Đang tải & xác minh SHA-256 cho Cortex…".to_string());
+            let _ = tx.send(RpcCommand::InstallCortex);
+        });
+    }
+    {
         let tx = cmd_tx;
         ui.on_refresh_all(move || {
             let _ = tx.send(RpcCommand::RefreshAll);
@@ -792,6 +830,12 @@ fn handle_rpc_command(client: &StdIpcClient, cmd: RpcCommand) -> Result<UiUpdate
                 .map_err(|e| e.to_string())?;
             fetch_full_refresh(client)
         }
+        RpcCommand::InstallCortex => {
+            let res: Result<CortexInstallResultDto, String> = client
+                .call("tangthu.cortex_install", &json!({}))
+                .map_err(|e| e.to_string());
+            Ok(UiUpdate::CortexInstalled(res))
+        }
     }
 }
 
@@ -820,6 +864,9 @@ fn fetch_full_refresh(client: &StdIpcClient) -> Result<UiUpdate, String> {
     let datalog_rules: Vec<StoredDatalogRuleDto> = client
         .call("tangthu.list_datalog_rules", &json!({}))
         .unwrap_or_default();
+    let cortex: CortexCompanionStatusDto = client
+        .call("tangthu.cortex_status", &json!({}))
+        .unwrap_or_default();
     Ok(UiUpdate::FullRefresh {
         status,
         notes,
@@ -829,6 +876,7 @@ fn fetch_full_refresh(client: &StdIpcClient) -> Result<UiUpdate, String> {
         inbox,
         acls,
         datalog_rules,
+        cortex: Box::new(cortex),
     })
 }
 
@@ -876,14 +924,36 @@ fn apply_ui_update(
             inbox,
             acls,
             datalog_rules,
+            cortex,
         } => {
+            ui.cortex_installed.set(cortex.installed);
+            ui.cortex_busy.set(false);
+            let cortex_label = if cortex.running {
+                format!(
+                    "Đang chạy (v{}) • {} quy tắc đã duyệt",
+                    cortex.version.as_deref().unwrap_or("?"),
+                    cortex.verified_rule_count
+                )
+            } else if cortex.installed {
+                format!(
+                    "Đã cài đặt (v{}, bật tự động khi cần)",
+                    cortex.version.as_deref().unwrap_or("0.1.0")
+                )
+            } else {
+                "Chưa cài đặt (tùy chọn — Tàng thư vẫn hoạt động độc lập)".to_string()
+            };
+            ui.cortex_status_text.set(cortex_label);
             ui.status_line.set(format!(
                 "tx #{} • {} nút • {} mệnh đề • {} hộp thư AI • CSR {}",
                 status.latest_tx.0,
                 status.node_count,
                 status.claim_count,
                 status.draft_inbox_count,
-                if status.graph_csr_ready { "mmap OK" } else { "đang dựng" }
+                if status.graph_csr_ready {
+                    "mmap OK"
+                } else {
+                    "đang dựng"
+                }
             ));
 
             let mut slugs = Vec::new();
@@ -942,7 +1012,10 @@ fn apply_ui_update(
                 .iter()
                 .map(|i| UiInboxItem {
                     claim_id: i.claim_id.to_hex(),
-                    summary: format!("{} — {} → {}", i.subject_label, i.predicate_label, i.value_summary),
+                    summary: format!(
+                        "{} — {} → {}",
+                        i.subject_label, i.predicate_label, i.value_summary
+                    ),
                     domain: i.domain_slug.clone(),
                     actor: i.actor_principal.clone(),
                     source_uri: i.source_uri.clone(),
@@ -976,6 +1049,25 @@ fn apply_ui_update(
                 })
                 .collect();
             ui.acl_items.set(model_from_vec(ui_acls));
+        }
+        UiUpdate::CortexInstalled(res) => {
+            ui.cortex_busy.set(false);
+            match res {
+                Ok(info) => {
+                    ui.cortex_installed.set(true);
+                    ui.cortex_status_text
+                        .set(format!("Đã cài Cortex v{} ({})", info.version, info.source));
+                    ui.status_line.set(format!(
+                        "Đã cài Cortex v{} tại {}",
+                        info.version, info.binary_path
+                    ));
+                    let _ = cmd_tx.send(RpcCommand::RefreshAll);
+                }
+                Err(err) => {
+                    ui.cortex_status_text
+                        .set(format!("Cài đặt thất bại: {err}"));
+                }
+            }
         }
         UiUpdate::PaletteHits(hits) => {
             let ui_hits: Vec<UiSearchHit> = hits
@@ -1072,7 +1164,11 @@ fn apply_ui_update(
                     })
                     .unwrap_or_else(|| "Không có vết chứng minh.".to_string());
                 ui_edges.push(UiGraphEdgeItem {
-                    label: format!("{} ({:.0}%)", e.predicate_label, e.confidence_bps as f32 / 100.0),
+                    label: format!(
+                        "{} ({:.0}%)",
+                        e.predicate_label,
+                        e.confidence_bps as f32 / 100.0
+                    ),
                     proof_text,
                     inferred: e.inferred,
                 });
@@ -1120,11 +1216,7 @@ fn apply_ui_update(
                 for v in versions {
                     lines.push(format!(
                         "• v{} [{:?}] {:?}..{:?} — {}",
-                        v.version,
-                        v.status,
-                        v.validity.valid_from,
-                        v.validity.valid_until,
-                        v.gloss
+                        v.version, v.status, v.validity.valid_from, v.validity.valid_until, v.gloss
                     ));
                 }
                 ui.concept_history_text.set(lines.join("\n"));

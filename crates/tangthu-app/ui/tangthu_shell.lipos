@@ -152,6 +152,11 @@ component TangthuShell {
     pub property <string> dispute_predicate: "gloss";
     pub property <string> dispute_value;
 
+    // Cortex Thinking Engine companion status
+    pub property <string> cortex_status_text: "Cortex: chưa kiểm tra";
+    pub property <bool> cortex_installed: false;
+    pub property <bool> cortex_busy: false;
+
     // Rust callbacks wired by `src/bridge.rs`
     callback palette_search(query: string);
     callback palette_pick(index: int);
@@ -177,6 +182,7 @@ component TangthuShell {
     callback inbox_decide(claim_id: string, approve: bool, is_disputed: bool);
     callback dispute_create();
     callback acl_save();
+    callback cortex_install();
     callback refresh_all();
 
     KeyArea {
@@ -709,6 +715,23 @@ component TangthuShell {
                             width: 310px;
                             height: fill;
                             gap: 6px;
+                            Card {
+                                padding: 8px;
+                                Column {
+                                    gap: 4px;
+                                    Text { text: "Động cơ Suy diễn Chuẩn tắc (Cortex)"; font_weight: semibold; font_size: 12px; }
+                                    Text { text: cortex_status_text; font_size: 11px; wrap: word_wrap; }
+                                    Text { text: "DXSL Personal-Use — miễn phí cá nhân (tải độc lập)."; font_size: 10px; opacity: 0.75; wrap: word_wrap; }
+                                    Button {
+                                        text: cortex_busy ? "Đang tải & xác minh Cortex…" : (cortex_installed ? "Cập nhật / Kiểm tra Cortex" : "Tải & Kích hoạt Cortex");
+                                        clicked => {
+                                            if (!cortex_busy) {
+                                                cortex_install();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Text { text: "Tường lửa Quyền Đa Agent (DomainAcl)"; font_weight: semibold; }
                             ListView {
                                 item_height: 44px;

@@ -37,12 +37,22 @@ impl AclRegistry {
                     "general".to_string(),
                     "work".to_string(),
                     "personal".to_string(),
+                    "law".to_string(),
                 ],
                 propose_domains: vec![
                     "general".to_string(),
                     "work".to_string(),
                     "personal".to_string(),
+                    "law".to_string(),
                 ],
+                direct_review_write: false,
+            },
+            DomainAcl {
+                principal: AgentPrincipal::Agent {
+                    name: "cortex".to_string(),
+                },
+                read_domains: vec!["*".to_string()],
+                propose_domains: vec!["*".to_string()],
                 direct_review_write: false,
             },
             DomainAcl {
@@ -93,7 +103,11 @@ impl AclRegistry {
     }
 
     /// Persists an updated `DomainAcl` as an append-only claim on `DOMAIN_CORE`.
-    pub fn set_policy(&mut self, engine: &mut VaultEngine, acl: DomainAcl) -> Result<(), StoreError> {
+    pub fn set_policy(
+        &mut self,
+        engine: &mut VaultEngine,
+        acl: DomainAcl,
+    ) -> Result<(), StoreError> {
         let key = acl.principal.as_actor_str();
         let json = serde_json::to_string(&acl)?;
         let tx = engine.ledger().begin_tx(
@@ -155,10 +169,8 @@ impl AclRegistry {
         requested: &[String],
     ) -> Option<HashSet<String>> {
         let acl = self.resolve(principal);
-        let unrestricted = matches!(
-            principal,
-            AgentPrincipal::OwnerUi | AgentPrincipal::SyncFs
-        ) || acl.read_domains.iter().any(|d| d == "*");
+        let unrestricted = matches!(principal, AgentPrincipal::OwnerUi | AgentPrincipal::SyncFs)
+            || acl.read_domains.iter().any(|d| d == "*");
 
         if unrestricted {
             if requested.is_empty() {

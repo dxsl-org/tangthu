@@ -1,5 +1,6 @@
 //! CLI & daemon entrypoint shared by both the `tangthu` and `tangthu-daemon` binaries.
 
+use crate::cortex_companion;
 use crate::ipc_server::run_ipc_server;
 use crate::mcp::{run_mcp_stdio, McpBackend};
 use crate::service::DaemonState;
@@ -7,7 +8,9 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::sync::Arc;
 use tangthu_store::{migrate_from_haily, start_vault_watcher, VaultEngine};
-use tangthu_types::ipc::{default_endpoint, StdIpcClient};
+use tangthu_types::ipc::{
+    canonical_tangthu_bin_dir, default_endpoint, default_vault_dir, StdIpcClient,
+};
 use tangthu_types::AgentPrincipal;
 
 #[derive(Parser)]
@@ -17,12 +20,20 @@ use tangthu_types::AgentPrincipal;
     about = "Tàng thư single-owner knowledge daemon, CLI & MCP server"
 )]
 struct Cli {
-    /// Vault root directory (defaults to current working directory).
+    /// Vault root directory (defaults to `%LOCALAPPDATA%\tangthu\vault` on Windows).
     #[arg(long, global = true)]
     vault: Option<PathBuf>,
 
     #[command(subcommand)]
     command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum CortexCmd {
+    /// Show detected Cortex Thinking Engine status and singleton IPC endpoint.
+    Status,
+    /// Download, SHA-256 verify, and install Cortex into `%LOCALAPPDATA%\Cortex\`.
+    Install,
 }
 
 #[derive(Subcommand)]
@@ -69,10 +80,17 @@ enum Command {
     },
     /// Import domains and concepts from a YAML dictionary file.
     ImportConcepts { file: PathBuf },
+    /// Manage the optional Cortex Thinking Engine companion (`status`, `install`).
+    Cortex {
+        #[command(subcommand)]
+        action: CortexCmd,
+    },
+    /// Install Tàng thư binaries into the canonical per-user directory (`%LOCALAPPDATA%\TangThu`) and create Start Menu shortcut.
+    InstallUser,
 }
 
 fn resolve_vault(opt: Option<PathBuf>) -> PathBuf {
-    opt.unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+    opt.unwrap_or_else(default_vault_dir)
 }
 
 pub async fn run_cli() {
@@ -121,7 +139,10 @@ pub async fn run_cli() {
                 client
                     .call::<_, Vec<tangthu_types::rpc::SearchHitDto>>("tangthu.search", &req)
                     .map(|hits| {
-                        println!("{}", serde_json::to_string_pretty(&hits).unwrap_or_default());
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&hits).unwrap_or_default()
+                        );
                     })
                     .map_err(|e| e.to_string())
             } else {
@@ -129,7 +150,10 @@ pub async fn run_cli() {
                     .and_then(|e| {
                         let dom_set = domain.map(|d| [d].into_iter().collect());
                         let hits = e.hybrid_search(&query, dom_set.as_ref(), top_k, None)?;
-                        println!("{}", serde_json::to_string_pretty(&hits).unwrap_or_default());
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&hits).unwrap_or_default()
+                        );
                         Ok(())
                     })
                     .map_err(|e| e.to_string())
@@ -212,6 +236,17 @@ pub async fn run_cli() {
             .map(|rep| {
                 println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
             }),
+        Command::Cortex { action } => match action {
+            CortexCmd::Status => {
+                let st = cortex_companion::cortex_status();
+                println!("{}", serde_json::to_string_pretty(&st).unwrap_or_default());
+                Ok(())
+            }
+            CortexCmd::Install => cortex_companion::install_cortex().map(|res| {
+                println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
+            }),
+        },
+        Command::InstallUser => install_user_binaries(),
     };
 
     if let Err(err) = result {
@@ -285,4 +320,77 @@ fn run_mcp(vault_root: PathBuf, endpoint: String, agent: String) -> Result<(), S
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     run_mcp_stdio(stdin.lock(), stdout.lock(), &backend, &principal).map_err(|e| e.to_string())
+}
+
+fn install_user_binaries() -> Result<(), String> {
+    let cur = std::env::current_exe().map_err(|e| format!("current_exe failed: {e}"))?;
+    let src_dir = cur
+        .parent()
+        .ok_or_else(|| "cannot resolve executable parent directory".to_string())?;
+    let dst_dir = canonical_tangthu_bin_dir();
+    std::fs::create_dir_all(&dst_dir)
+        .map_err(|e| format!("failed to create {}: {e}", dst_dir.display()))?;
+
+    let names: &[&str] = if cfg!(windows) {
+        &["tangthu-app.exe", "tangthu-daemon.exe", "tangthu.exe"]
+    } else {
+        &["tangthu-app", "tangthu-daemon", "tangthu"]
+    };
+    let mut copied = Vec::new();
+    for name in names {
+        let src = src_dir.join(name);
+        if src.is_file() {
+            let dst = dst_dir.join(name);
+            if src != dst {
+                std::fs::copy(&src, &dst).map_err(|e| {
+                    format!("failed to copy {} -> {}: {e}", src.display(), dst.display())
+                })?;
+            }
+            copied.push(dst.display().to_string());
+        }
+    }
+
+    let vault = default_vault_dir();
+    std::fs::create_dir_all(&vault)
+        .map_err(|e| format!("failed to create vault {}: {e}", vault.display()))?;
+
+    #[cfg(windows)]
+    {
+        let app_exe = dst_dir.join("tangthu-app.exe");
+        if app_exe.is_file() {
+            if let Ok(appdata) = std::env::var("APPDATA") {
+                let lnk = PathBuf::from(appdata)
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("Start Menu")
+                    .join("Programs")
+                    .join("Tàng thư.lnk");
+                let script = format!(
+                    "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.Description = 'Tàng thư — Ontology Second Brain'; $s.Save()",
+                    lnk.display().to_string().replace('\'', "''"),
+                    app_exe.display().to_string().replace('\'', "''"),
+                    dst_dir.display().to_string().replace('\'', "''"),
+                );
+                let mut cmd = std::process::Command::new("powershell.exe");
+                cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script])
+                    .stdin(std::process::Stdio::null())
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null());
+                {
+                    use std::os::windows::process::CommandExt as _;
+                    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                    cmd.creation_flags(CREATE_NO_WINDOW);
+                }
+                let _ = cmd.status();
+            }
+        }
+    }
+
+    println!(
+        "Installed Tàng thư into {} (vault: {}). Binaries: {}",
+        dst_dir.display(),
+        vault.display(),
+        copied.join(", ")
+    );
+    Ok(())
 }
