@@ -39,8 +39,20 @@ Tàng thư phục vụ đồng thời 2 vai trò:
 | `crates/tangthu-types` | Crate lá `#![forbid(unsafe_code)]`: `ObjectId(u128)` (UUIDv7), `SymbolId(u32)`, `TxId(u64)`, `Validity`, `ClaimValue`, `CortexGateStatus`, `DomainAcl`, khung IPC 4-byte LE & DTO JSON-RPC 2.0. |
 | `crates/tangthu-ontology` | Meta-Ontology (`0x01..0x57`), `ProofLattice` zero-malloc trên stack, Nấc 1 CSR PPR/RRF, Nấc 2 `ascent!` OWL 2 RL, Nấc 3 trình biên dịch Datalog (`ast`, Tarjan SCC `stratifier`, `magic_sets`, `datafrog` `executor`). |
 | `crates/tangthu-store` | Đồng bộ 2 chiều Markdown Vault (chống lặp SHA-256), sổ cái 5 bảng + `Universal Forget`, Arrow Feather v2 `mmap` (cô lập `unsafe` duy nhất trong `mmap_io.rs`), `DeltaGraph`, `fastembed` (`--features embeddings`), PDF/Library chunker, YAML Concepts, `SKILL.md`, Cortex Rule Slices & `migrate-from-haily`. |
-| `crates/tangthu-daemon` | Cung cấp 2 binary `tangthu` & `tangthu-daemon`: Named Pipe/UDS IPC server, `DomainAcl`, bộ lọc chống prompt-injection `screen`, `Candidate Inbox`, MCP `2025-06-18` stdio (7 tools) và CLI tự chuyển tiếp qua IPC khi daemon đang chạy. |
+| `crates/tangthu-daemon` | Cung cấp 2 binary `tangthu` & `tangthu-daemon`: Named Pipe/UDS IPC server, `DomainAcl`, bộ lọc chống prompt-injection `screen`, `Candidate Inbox`, tích hợp tùy chọn Cortex Thinking Engine, MCP `2025-06-18` stdio (8 tools) và CLI tự chuyển tiếp qua IPC khi daemon đang chạy. |
 | `crates/tangthu-app` | Ứng dụng Desktop native trên **Lipos** với 5 không gian làm việc, `Ctrl+K` Omni-Palette, `[[` wikilink autocomplete, click trực tiếp nút trên canvas đồ thị và deep-link `tangthu://object/<id>`. |
+
+---
+
+## Cài đặt nhanh (Windows x86_64)
+
+Tải `tangthu-0.1.0-windows-x86_64.zip` và `SHA256SUMS.txt` tại [GitHub Releases](https://github.com/dxsl-org/tangthu/releases), giải nén và chạy:
+
+```powershell
+.\install-user.ps1
+```
+
+Script sẽ cài `tangthu-app.exe`, `tangthu-daemon.exe`, `tangthu.exe` vào `%LOCALAPPDATA%\TangThu\`, khởi tạo `%LOCALAPPDATA%\tangthu\vault`, tạo lối tắt Start Menu và thêm `%LOCALAPPDATA%\TangThu` vào `PATH` của người dùng.
 
 ---
 
@@ -86,6 +98,11 @@ $VAULT = "$env:LOCALAPPDATA\tangthu\vault"   # Linux/macOS: ~/.local/share/tangt
 # 5. Di trú 1 lần từ haily.db (mở haily.db strictly READ-ONLY, chép thẳng vector e5-base 768 chiều)
 .\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "$env:LOCALAPPDATA\haily\haily.db" --dry-run
 .\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "$env:LOCALAPPDATA\haily\haily.db"
+
+# 6. Tích hợp tùy chọn Cortex Thinking Engine & cài đặt cho người dùng
+.\target\release\tangthu.exe cortex status
+.\target\release\tangthu.exe cortex install
+.\target\release\tangthu.exe install-user
 ```
 
 ---
@@ -114,7 +131,7 @@ $VAULT = "$env:LOCALAPPDATA\tangthu\vault"   # Linux/macOS: ~/.local/share/tangt
 ```
 
 > Đổi `--agent` sang `cursor`, `antigravity`, hoặc `codex` để gán chính sách `read_domains` / `propose_domains` riêng trên Tab **Hộp thư AI & ACL** của `tangthu-app`.
-> Danh mục 7 MCP tools: `tangthu_search`, `tangthu_get_context`, `tangthu_read_note`, `tangthu_propose_claim`, `tangthu_propose_concept`, `tangthu_propose_skill`, `tangthu_propose_rule_slice`.
+> Danh mục 8 MCP tools: `tangthu_search`, `tangthu_get_context`, `tangthu_read_note`, `tangthu_propose_claim`, `tangthu_propose_concept`, `tangthu_propose_skill`, `tangthu_propose_rule_slice`, `tangthu_consult_cortex`.
 
 ---
 

@@ -39,8 +39,20 @@ Tàng thư serves two roles at once:
 | `crates/tangthu-types` | `#![forbid(unsafe_code)]` leaf crate: `ObjectId(u128)` (UUIDv7), `SymbolId(u32)`, `TxId(u64)`, `Validity`, `ClaimValue`, `CortexGateStatus`, `DomainAcl`, 4-byte LE IPC framing, and JSON-RPC 2.0 DTOs. |
 | `crates/tangthu-ontology` | Meta-ontology (`0x01..0x57`), stack-allocated zero-malloc `ProofLattice`, Stage 1 CSR PPR/RRF, Stage 2 `ascent!` OWL 2 RL meta-rules, Stage 3 clean-room Datalog compiler (`ast`, Tarjan SCC `stratifier`, `magic_sets`, `datafrog` `executor`). |
 | `crates/tangthu-store` | Bidirectional Markdown vault sync (SHA-256 idempotent), 5-table ACID ledger + `Universal Forget`, Arrow Feather v2 `mmap` (sole isolated `unsafe` boundary in `mmap_io.rs`), `DeltaGraph`, `fastembed` (`--features embeddings`), PDF/Library chunker, YAML concepts, `SKILL.md`, Cortex rule slices, and read-only `migrate-from-haily`. |
-| `crates/tangthu-daemon` | Ships both `tangthu` and `tangthu-daemon` binaries: Named Pipe/UDS IPC server, `DomainAcl`, prompt-injection screening (`screen`), `Candidate Inbox`, MCP `2025-06-18` stdio server (7 tools), and a CLI that transparently proxies over IPC when the daemon is running. |
+| `crates/tangthu-daemon` | Ships both `tangthu` and `tangthu-daemon` binaries: Named Pipe/UDS IPC server, `DomainAcl`, prompt-injection screening (`screen`), `Candidate Inbox`, optional Cortex Thinking Engine companion integration, MCP `2025-06-18` stdio server (8 tools), and a CLI that transparently proxies over IPC when the daemon is running. |
 | `crates/tangthu-app` | Native desktop application on **Lipos** with 5 workspaces, `Ctrl+K` Omni-Palette, `[[` wikilink autocomplete, click-to-recenter graph canvas, and `tangthu://object/<id>` deep-links. |
+
+---
+
+## Quick Install (Windows x86_64)
+
+Download `tangthu-0.1.0-windows-x86_64.zip` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/dxsl-org/tangthu/releases), extract the archive, and run:
+
+```powershell
+.\install-user.ps1
+```
+
+This installs `tangthu-app.exe`, `tangthu-daemon.exe`, and `tangthu.exe` into `%LOCALAPPDATA%\TangThu\`, initializes `%LOCALAPPDATA%\tangthu\vault`, adds a Start Menu shortcut, and registers `%LOCALAPPDATA%\TangThu` on your user `PATH`.
 
 ---
 
@@ -86,6 +98,11 @@ $VAULT = "$env:LOCALAPPDATA\tangthu\vault"   # Linux/macOS: ~/.local/share/tangt
 # 5. One-time migration from haily.db (strictly READ-ONLY on haily.db, copies 768-dim e5-base vectors directly)
 .\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "$env:LOCALAPPDATA\haily\haily.db" --dry-run
 .\target\release\tangthu.exe --vault $VAULT migrate-from-haily --haily-db "$env:LOCALAPPDATA\haily\haily.db"
+
+# 6. Optional Cortex Thinking Engine companion & per-user installation
+.\target\release\tangthu.exe cortex status
+.\target\release\tangthu.exe cortex install
+.\target\release\tangthu.exe install-user
 ```
 
 ---
@@ -114,7 +131,7 @@ $VAULT = "$env:LOCALAPPDATA\tangthu\vault"   # Linux/macOS: ~/.local/share/tangt
 ```
 
 > Change `--agent` to `cursor`, `antigravity`, or `codex` to configure dedicated `read_domains` / `propose_domains` policies in the **Inbox & Agents** workspace of `tangthu-app`.
-> Available MCP tools (7): `tangthu_search`, `tangthu_get_context`, `tangthu_read_note`, `tangthu_propose_claim`, `tangthu_propose_concept`, `tangthu_propose_skill`, `tangthu_propose_rule_slice`.
+> Available MCP tools (8): `tangthu_search`, `tangthu_get_context`, `tangthu_read_note`, `tangthu_propose_claim`, `tangthu_propose_concept`, `tangthu_propose_skill`, `tangthu_propose_rule_slice`, `tangthu_consult_cortex`.
 
 ---
 
