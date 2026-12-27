@@ -9,9 +9,9 @@ description = "Standalone native Lipos desktop Second Brain & Ontology Studio fo
 [dependencies]
 tangthu-types = { workspace = true }
 serde_json = { workspace = true }
-lipos = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985", features = ["std", "image-decode", "svg"] }
-lipos-winit = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985", default-features = false, features = ["system-appearance", "win-chrome"] }
-lipos-designs = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985" }
+lipos = { version = "0.5.1", features = ["std", "image-decode", "svg"] }
+lipos-winit = { version = "0.5.1", default-features = false, features = ["system-appearance", "win-chrome"] }
+lipos-designs = "0.5.1"
 
 [build-dependencies]
-lipos-build = { git = "https://github.com/dxsl-org/lipos.git", rev = "c6e31683d334a52f648c0872463d6a6e0b31b985" }
+lipos-build = "0.5.1"
